@@ -1,0 +1,35 @@
+# Database foundation: apply and review results
+
+Date: 2026-11-28. Postgres 15 container with a stub of Supabase `auth`, `anon`/`authenticated` roles and default privileges. **Not yet run on a real Supabase project.** Reproduce with `supabase/tests/smoke_test.sql`.
+
+## Applied
+All 5 migrations apply cleanly in order. Profile trigger fires on user creation.
+
+## Passed
+Balance maths (income, expense, transfer, reversal, reconciliation); idempotent replay of `post_transaction`; double reversal blocked; SMS reconciliation rejected; direct INSERT/UPDATE/DELETE on `transactions` denied; user B cannot see or act on user A's data.
+
+## Defects confirmed by test
+
+| # | Severity | Finding | Fix |
+|---|---|---|---|
+| 1 | High | Client can `UPDATE financial_accounts.opening_balance` directly. Balance changed from 125,000 to 1,024,999 with no ledger entry or audit record. Defeats the ledger-immutability rule. | Column-level grants (client may update only `name`, `is_active`, `provider`) or a trigger blocking `opening_balance`/`currency` changes once transactions exist; move account creation to an RPC. |
+| 2 | High | `post_transaction` lets the client claim `source = 'provider'` or `'csv'`. Spoofs trusted-source provenance. | Client RPC accepts `manual` only; csv/provider posting via a server-only function (service role). |
+| 3 | High | `anon` role retains EXECUTE on all RPCs (default privileges; `revoke ... from public` does not remove them). Blocked in practice only by the `auth.uid()` check. | `revoke execute ... from anon` for every RPC, and set default privileges to not grant functions to `anon`. |
+| 4 | Medium | `transactions.category_id` has no foreign key. Deleting a category left 1 dangling reference. | Composite FK `(category_id)`; restrict delete (or soft-archive categories). |
+| 5 | Medium | Duplicate external records not blocked: two posts with the same `source`/`source_reference` both succeed. | Partial unique index on `(user_id, source, source_reference)` where not null. |
+| 6 | Medium | An `operation_id` used on one RPC is accepted by another: `reverse_transaction` replaying a `post_transaction` id returned the original posting's id. | Store operation type with the key; error if the replay's type or parameters differ. |
+
+## Defects found by reading, not yet tested
+- **Concurrent replay race:** the idempotency lookup happens before the account lock, so two simultaneous calls with the same `operation_id` can raise a unique violation instead of returning the original. Re-check after locking or catch `23505`.
+- **Reversal does not lock the account**, so it can interleave with `reconcile_account` (TDS §9 requires one serialisation point). Lock the account row in `reverse_transaction`.
+- **No insufficient-balance policy** for expenses/transfers (PRD §12 asks for one to be defined).
+- **`reconcile_account` adjusts immediately**, with no preview or user confirmation of the difference (PRD §6.4 / TDS §9 say "if accepted").
+- No length limits on `description`, `source_reference`; no bounds on `transaction_date`.
+- Ledger tables are not protected against UPDATE/DELETE for roles that bypass grants (owner, service role); add a trigger.
+- `auth.users` ON DELETE CASCADE removes ledger history; needs a retention decision.
+- Reversal date is `now()`, not the original date; confirm reporting intent.
+- Known gaps (TDS §18): paired-transfer reversal, profile backfill.
+- `verification.sql` only inspects; there are no assertions. `smoke_test.sql` is a manual probe, not pgTAP.
+
+## Recommended next step
+Add migration `006_hardening.sql` for items 1-6 plus the lock/race fixes, then convert `smoke_test.sql` into pgTAP tests that must pass in CI.
