@@ -1,0 +1,95 @@
+# FinPilot Action Plan
+
+Based on: PRD v1.0, TDS v1.0 (25 Nov 2026), and `FinPilot_Database_Foundation_v1` (5 migrations + `verification.sql`, ~1,050 lines SQL).
+
+## 1. Where the project stands
+
+| Area | Status |
+|---|---|
+| PRD / TDS | Written (baseline specs) |
+| Database foundation | Draft only. Covers profiles, accounts, categories, ledger, transfers, reversals, reconciliation, RLS, seed categories. **Never applied or tested** (TDS §18). |
+| Repo | Git initialised, **no commits**. No `mobile/`, `supabase/`, CI, or docs layout from TDS §4. |
+| Flutter app, Edge Functions, imports, offline sync, budgets, bills, debts, goals, notifications, AI | Not started |
+
+**Known gaps in the DB draft (TDS §18):** no paired-transfer reversal; no profile backfill for existing auth users; grants/default privileges unreviewed; no pgTAP or cross-user RLS tests; no `pending_detected_transactions`, budgets, recurring items, debts, goals, import batches, provider tables.
+
+## 2. Immediate actions (Week 0-1)
+
+1. **Commit the baseline.** Move into the TDS layout (`supabase/migrations/`, `docs/`), add `.gitignore` and a secrets scan. First commit.
+2. **Create environments.** Separate Supabase dev / staging / prod projects with independent credentials. Only dev is needed now.
+3. **Apply the 5 migrations to a fresh dev project** (`supabase db reset` locally first). Fix whatever fails. Run `tests/verification.sql`.
+4. **Review the SQL.** Check these against the specs:
+   - Grants and default privileges for `anon` / `authenticated`, including `EXECUTE` on the RPCs.
+   - `SECURITY DEFINER` functions: pinned `search_path`, `auth.uid()` checks.
+   - Account row locking in posting, transfer and reconcile (serialisation).
+   - Idempotency uniqueness on `(user_id, operation_id)` / source.
+   - The `handle_new_user` trigger plus a backfill.
+5. **Resolve open decisions** (PRD §15) that block design. Owners and dates are needed:
+   - Provider/API partners (default: manual + CSV only for MVP).
+   - SMS legal/Play-policy eligibility (default: feature-flagged, off).
+   - Debt interest/principal/fee modelling.
+   - Investments screen in or out of MVP (suggest out; use Goals/Accounts in the nav).
+   - SLOs, retention, backups, incident ownership.
+
+## 3. Phased delivery (maps to PRD §13 / TDS §17)
+
+### Phase 1: Foundation and auth
+- Flutter shell: Riverpod, GoRouter, Supabase SDK, theme, error handling.
+- Auth: register, login, logout, recovery; profile bootstrap (RWF, Africa/Kigali); onboarding screens (UI-001 to 005).
+- CI: format, analyze, unit tests, migration check, dependency and secret scanning.
+- **Exit:** a user can sign up and land on an empty dashboard. RLS baseline is verified.
+
+### Phase 2: Accounts and ledger
+- Harden and finish DB: transfer reversal (atomic pair), `create_account` RPC, audit-log writes.
+- pgTAP tests: every transaction type, signs, atomic transfer, double-reversal blocked, concurrency, idempotent retries.
+- **Cross-user RLS and RPC tests** for every table (release blocker).
+- Flutter: accounts list/detail/add (UI-007 to 009), transactions list/detail/add (UI-011, 012), balance display, pagination.
+- **Exit:** ledger invariants (TDS §7) and RLS tests green in CI.
+
+### Phase 3: Imports, offline, reconciliation
+- Import tables (batches, row fingerprints); `import_csv_batch` with mapping, preview, dedup, partial-failure handling.
+- Offline outbox (queued/syncing/synced/failed/needs_review), client-UUID idempotency, backoff, visible sync state.
+- Reconciliation UI and history; confirm SMS is rejected as a source.
+- **Exit:** repeat CSV and retried offline items never double-post; reconciliation adjustments are traceable.
+
+### Phase 4: Budgets and obligations
+- Tables and RPCs: budgets/allocations (expected vs received income, over-allocation guard), recurring income/bills, debts/payments, savings goals.
+- Screens UI-014 to 022.
+- **Exit:** budget rules tests pass; transfers and savings moves never counted as spending.
+
+### Phase 5: Dashboard, notifications, reports
+- Dashboard, reports with drill-down to transactions, Realtime (RLS-tested), FCM plus in-app notification records, server-side scheduler, quiet hours.
+
+### Phase 6: AI Manager (read-only)
+- Edge Function proxy: authorised minimised context, deterministic totals, schema-validated output with provenance and actual/forecast labels.
+- Category suggestions, weekly review, approval centre (UI-023, 028). No ledger writes, no payment execution.
+- **Exit:** AI tests for unsupported claims, stale data, approval enforcement.
+
+### Phase 7: Hardening and release
+- External security review, regression, load check, observability dashboards, backup/restore drill, store readiness, incident runbook.
+- Optional gated tracks: Android SMS detection (pending-only), provider integrations. Each needs its own acceptance gate.
+
+## 4. Docs to create (from TDS §4)
+`DATABASE.md`, `API_SPECIFICATION.md` (versioned contracts, error codes), `SECURITY.md`, `UI_SPECIFICATION.md`, `QA_TEST_PLAN.md`.
+
+## 5. Release-blocking checks (from TDS §15)
+- [ ] User A cannot read or write User B's data (tables and RPCs)
+- [ ] Transfer creates both entries or neither, under concurrency
+- [ ] CSV/webhook/offline replays never double-post
+- [ ] Pending SMS cannot affect balances, budgets or reconciliation
+- [ ] Reconciliation adjustments are linked to a run and reproducible
+- [ ] Reversal cannot repeat and never erases the original
+- [ ] AI cannot execute payments or write to the ledger
+- [ ] No secrets in the app or repo
+
+## 6. Top risks
+| Risk | Mitigation |
+|---|---|
+| Untested financial SQL | Phase 2 gate: no UI work depends on it until tests pass |
+| Duplicate postings (offline/CSV) | Idempotency keys plus concurrency tests before Phase 4 |
+| SMS/provider scope creep | Feature flags; MVP succeeds on manual + CSV |
+| AI overstating certainty | Deterministic totals, provenance, user override |
+| Schedule (~9 weeks is only indicative) | Treat as baseline; re-estimate after Phase 2 |
+
+## 7. Suggested next step
+Do items 1-4 of Section 2 first (commit, dev project, apply and verify migrations, SQL review). That converts the draft into a known-good ledger baseline and reveals the real size of Phase 2.
