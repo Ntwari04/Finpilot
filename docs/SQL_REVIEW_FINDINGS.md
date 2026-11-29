@@ -40,12 +40,15 @@ Concurrent-replay race (account lock taken before the idempotency check); revers
 Supabase default privileges give `anon` and `authenticated` ALL on new public tables, including `TRUNCATE`. Row triggers and RLS do not stop TRUNCATE, so a direct database connection as `authenticated` could have emptied the ledger despite the append-only triggers. Fixed in `007_least_privilege_table_grants.sql`; covered by tests (verified to fail when the grants are restored).
 
 ## Still open
-- Insufficient-balance policy (product decision).
+- ~~Insufficient-balance policy~~ decided: allow and flag (see DATABASE.md).
 - `reconcile_account` still adjusts immediately; add preview/confirm.
-- Retention decision for `auth.users` cascade.
+- ~~Retention for `auth.users` cascade~~ decided: 30-day grace then hard delete (see DATABASE.md). Still to do: enable pg_cron schedule, state backup retention window.
 - Paired-transfer reversal; profile backfill.
 - Run on a real Supabase project (stub differences: `extensions` schema, `supabase_admin` default privileges).
 - Confirm the CI workflow runs green on GitHub (written and its steps exercised locally, but never executed by GitHub Actions) and that real pgTAP behaves as the local shim does (notably `throws_like` and running assertions under `set role`).
 
 ## Recommended next step
 Add migration `006_hardening.sql` for items 1-6 plus the lock/race fixes, then convert `smoke_test.sql` into pgTAP tests that must pass in CI.
+
+## Also found while testing 008
+The original `account_balances` view (004) never exposed `opening_balance`, so the balance query in `verification.sql` was broken. Fixed in 008 by appending the column.

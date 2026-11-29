@@ -45,6 +45,7 @@ Do not manually re-run individual migration statements against a database where 
 5. `005_seed_system_categories.sql`
 6. `006_hardening.sql` (immutability, anon lockdown, idempotency log, category FK, source-reference uniqueness)
 7. `007_least_privilege_table_grants.sql` (removes default ALL/TRUNCATE grants from `anon` and `authenticated`)
+8. `008_overdraft_flag_and_account_deletion.sql` (overdraft flag; account-deletion lifecycle)
 
 ## Important implementation notes
 
@@ -120,9 +121,22 @@ reconcile_account(
 
 | What | How |
 |---|---|
-| pgTAP tests (`supabase/tests/database/*.test.sql`: 133 assertions covering ledger maths, idempotency, reconciliation, RLS, grants, append-only, cross-user isolation) | `supabase test db` (CI does this) |
+| pgTAP tests (`supabase/tests/database/*.test.sql`: 182 assertions covering ledger maths, idempotency, reconciliation, RLS, grants, append-only, cross-user isolation, overdraft flag, account deletion) | `supabase test db` (CI does this) |
 | Concurrency checks (`supabase/tests/concurrency.sh`: parallel replays, transfers, posting vs reconciliation) | `DATABASE_URL=... bash supabase/tests/concurrency.sh` |
 | Quick local loop without the Supabase CLI | `bash scripts/run-db-tests.sh` (Docker only; uses a tiny pgTAP-compatible shim and an auth stub, so CI remains the authority) |
 | CI | `.github/workflows/database.yml`: fresh `supabase db start`, pgTAP, concurrency, then `db reset` and re-test |
 
 Add a new pgTAP file for every new table, RPC or policy. A table without RLS fails `002_security.test.sql` automatically.
+
+## Product decisions (recorded 2026-11-29)
+
+**Insufficient balance: allow and flag.** Expenses, fees and transfers that take an account below zero are accepted; the ledger never raises an insufficient-balance error. `account_balances.is_overdrawn` is true while the balance is negative, for the UI and AI review to surface. Reason: real accounts overdraw, and CSV imports and offline queues deliver entries out of order, so blocking would reject true history.
+
+**User deletion: 30-day grace period, then hard delete.**
+1. `request_account_deletion()` schedules the purge 30 days out (idempotent) and audits it.
+2. While pending the account is **read-only**: posting, transfers, reversals, reconciliation and new accounts fail with `ACCOUNT_DELETION_PENDING`. Reading history and balances still works.
+3. `cancel_account_deletion()` restores normal use, but only before the scheduled time (`DELETION_WINDOW_CLOSED` afterwards).
+4. `purge_deleted_accounts()` (service role / scheduler only) deletes `auth.users` rows past their date; the cascade removes every user-owned row, including the audit trail. Only `account_deletion_log` remains: a one-way SHA-256 of the user id plus timestamps, with no identity.
+5. **Scheduling is not set up by the migration.** On Supabase enable `pg_cron` and run once: `select cron.schedule('finpilot-purge-deleted-accounts', '0 2 * * *', 'select public.purge_deleted_accounts()');`
+
+Open points for the privacy owner: how long backups retain purged data (state the window in the privacy notice), and whether any record-keeping law or provider agreement requires keeping transaction data longer. Nothing in this repo has confirmed either.

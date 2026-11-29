@@ -20,14 +20,18 @@ psql_in() { docker exec "$NAME" psql -U postgres -v ON_ERROR_STOP=1 -q "$@"; }
 
 psql_in -f /scripts/local-supabase-stub.sql
 psql_in -f /scripts/pgtap-shim.sql
-for f in supabase/migrations/*.sql; do psql_in -f "/$f" 2>&1 | grep -v NOTICE || true; done
+for f in supabase/migrations/*.sql; do
+  if ! mig_out="$(psql_in -f "/$f" 2>&1)"; then
+    echo "MIGRATION FAILED: $f"; echo "$mig_out" | grep -v NOTICE; exit 1
+  fi
+done
 
 status=0
 for f in supabase/tests/database/*.test.sql; do
   echo "== $f"
   # Real pgTAP is created by the test file itself; the shim is already installed, so drop that line locally.
   out="$(docker exec "$NAME" bash -c "grep -v 'create extension if not exists pgtap' /$f | psql -U postgres -X -A -t 2>&1")" || true
-  echo "$out" | grep -E "^(not ok|#|ERROR|psql:)" || true
+  echo "$out" | grep -E "^(not ok|#|ERROR|psql:)" | grep -v "transaction is aborted" | head -20 || true
   echo "   passed: $(echo "$out" | grep -c '^ok ')   failed: $(echo "$out" | grep -c '^not ok ')"
   if echo "$out" | grep -qE "^not ok |ERROR:|Looks like you failed"; then status=1; fi
 done
