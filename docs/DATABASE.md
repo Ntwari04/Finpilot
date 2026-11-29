@@ -43,6 +43,7 @@ Do not manually re-run individual migration statements against a database where 
 3. `003_reconciliation.sql`
 4. `004_rls_indexes_and_permissions.sql`
 5. `005_seed_system_categories.sql`
+6. `006_hardening.sql` (immutability, anon lockdown, idempotency log, category FK, source-reference uniqueness)
 
 ## Important implementation notes
 

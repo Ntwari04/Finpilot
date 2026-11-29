@@ -8,6 +8,8 @@ All 5 migrations apply cleanly in order. Profile trigger fires on user creation.
 ## Passed
 Balance maths (income, expense, transfer, reversal, reconciliation); idempotent replay of `post_transaction`; double reversal blocked; SMS reconciliation rejected; direct INSERT/UPDATE/DELETE on `transactions` denied; user B cannot see or act on user A's data.
 
+## Status: items 1-6 and the race/lock/limits items below were fixed in `006_hardening.sql` and are covered by `supabase/tests/hardening_test.sql` (all pass; 12-way concurrent replays of the same operation return one result and one posting). Still open: see the end of this file.
+
 ## Defects confirmed by test
 
 | # | Severity | Finding | Fix |
@@ -30,6 +32,17 @@ Balance maths (income, expense, transfer, reversal, reconciliation); idempotent 
 - Reversal date is `now()`, not the original date; confirm reporting intent.
 - Known gaps (TDS §18): paired-transfer reversal, profile backfill.
 - `verification.sql` only inspects; there are no assertions. `smoke_test.sql` is a manual probe, not pgTAP.
+
+## Fixed in 006 (beyond items 1-6)
+Concurrent-replay race (account lock taken before the idempotency check); reversal now locks the account; ledger/audit tables are append-only for all roles (cascade from auth.users still works); length limits and date bounds; new `operation_log` table. Source posting for `csv`/`provider` is now blocked on the client RPC; a server-only path is needed in Phase 3.
+
+## Still open
+- Insufficient-balance policy (product decision).
+- `reconcile_account` still adjusts immediately; add preview/confirm.
+- Retention decision for `auth.users` cascade.
+- Paired-transfer reversal; profile backfill.
+- Run on a real Supabase project (stub differences: `extensions` schema, `supabase_admin` default privileges).
+- Convert `hardening_test.sql` to pgTAP and run in CI.
 
 ## Recommended next step
 Add migration `006_hardening.sql` for items 1-6 plus the lock/race fixes, then convert `smoke_test.sql` into pgTAP tests that must pass in CI.
