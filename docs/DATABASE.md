@@ -44,6 +44,7 @@ Do not manually re-run individual migration statements against a database where 
 4. `004_rls_indexes_and_permissions.sql`
 5. `005_seed_system_categories.sql`
 6. `006_hardening.sql` (immutability, anon lockdown, idempotency log, category FK, source-reference uniqueness)
+7. `007_least_privilege_table_grants.sql` (removes default ALL/TRUNCATE grants from `anon` and `authenticated`)
 
 ## Important implementation notes
 
@@ -114,3 +115,14 @@ reconcile_account(
 ```
 
 `create_account_transfer` and `reconcile_account` return their operation/record UUID, not a client-generated balance. Fetch the account balance after the operation if the UI needs to display the updated balance.
+
+## Testing
+
+| What | How |
+|---|---|
+| pgTAP tests (`supabase/tests/database/*.test.sql`: 133 assertions covering ledger maths, idempotency, reconciliation, RLS, grants, append-only, cross-user isolation) | `supabase test db` (CI does this) |
+| Concurrency checks (`supabase/tests/concurrency.sh`: parallel replays, transfers, posting vs reconciliation) | `DATABASE_URL=... bash supabase/tests/concurrency.sh` |
+| Quick local loop without the Supabase CLI | `bash scripts/run-db-tests.sh` (Docker only; uses a tiny pgTAP-compatible shim and an auth stub, so CI remains the authority) |
+| CI | `.github/workflows/database.yml`: fresh `supabase db start`, pgTAP, concurrency, then `db reset` and re-test |
+
+Add a new pgTAP file for every new table, RPC or policy. A table without RLS fails `002_security.test.sql` automatically.

@@ -1,0 +1,43 @@
+name: database
+
+on:
+  push:
+    branches: [main]
+    paths: ["supabase/**", ".github/workflows/database.yml"]
+  pull_request:
+    paths: ["supabase/**", ".github/workflows/database.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  migrations-and-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      # Starts only the Postgres container and applies every migration from scratch.
+      - name: Apply migrations to a fresh database
+        run: supabase db start
+
+      - name: pgTAP tests
+        run: supabase test db
+
+      - name: Concurrency checks
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: bash supabase/tests/concurrency.sh
+
+      - name: Migrations are replayable (reset and re-test)
+        run: |
+          supabase db reset --local
+          supabase test db
+
+      - name: Stop
+        if: always()
+        run: supabase stop --no-backup

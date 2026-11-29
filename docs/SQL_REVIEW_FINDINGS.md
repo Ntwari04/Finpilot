@@ -36,13 +36,16 @@ Balance maths (income, expense, transfer, reversal, reconciliation); idempotent 
 ## Fixed in 006 (beyond items 1-6)
 Concurrent-replay race (account lock taken before the idempotency check); reversal now locks the account; ledger/audit tables are append-only for all roles (cascade from auth.users still works); length limits and date bounds; new `operation_log` table. Source posting for `csv`/`provider` is now blocked on the client RPC; a server-only path is needed in Phase 3.
 
+## Found while building the pgTAP suite
+Supabase default privileges give `anon` and `authenticated` ALL on new public tables, including `TRUNCATE`. Row triggers and RLS do not stop TRUNCATE, so a direct database connection as `authenticated` could have emptied the ledger despite the append-only triggers. Fixed in `007_least_privilege_table_grants.sql`; covered by tests (verified to fail when the grants are restored).
+
 ## Still open
 - Insufficient-balance policy (product decision).
 - `reconcile_account` still adjusts immediately; add preview/confirm.
 - Retention decision for `auth.users` cascade.
 - Paired-transfer reversal; profile backfill.
 - Run on a real Supabase project (stub differences: `extensions` schema, `supabase_admin` default privileges).
-- Convert `hardening_test.sql` to pgTAP and run in CI.
+- Confirm the CI workflow runs green on GitHub (written and its steps exercised locally, but never executed by GitHub Actions) and that real pgTAP behaves as the local shim does (notably `throws_like` and running assertions under `set role`).
 
 ## Recommended next step
 Add migration `006_hardening.sql` for items 1-6 plus the lock/race fixes, then convert `smoke_test.sql` into pgTAP tests that must pass in CI.
