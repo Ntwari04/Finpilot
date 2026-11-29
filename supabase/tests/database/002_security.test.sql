@@ -119,7 +119,7 @@ select is((select count(*) from public.account_balances), 2::bigint, 'user A see
 select is((select current_balance::bigint from public.account_balances where account_id = 'a1000000-0000-0000-0000-000000000001'), public.get_account_balance('a1000000-0000-0000-0000-000000000001'), 'view matches get_account_balance');
 
 -- Give A a reconciliation run so isolation and immutability checks below have real rows to protect.
-select lives_ok($$select public.reconcile_account('40000000-0000-0000-0000-000000000001','a1000000-0000-0000-0000-000000000001',104000,'user_verified')$$, 'A reconciles an account');
+select lives_ok($$select public.reconcile_account('40000000-0000-0000-0000-000000000001','a1000000-0000-0000-0000-000000000001',104000,'user_verified',null,(select public.get_account_balance('a1000000-0000-0000-0000-000000000001')))$$, 'A reconciles an account');
 
 -- User B: isolation -----------------------------------------------------------
 select set_config('request.jwt.claim.sub', 'bbbbbbbb-0000-0000-0000-000000000002', true);
@@ -137,7 +137,7 @@ select lives_ok($$update public.financial_accounts set name = 'pwned' where id =
 select throws_like($$select public.get_account_balance('a1000000-0000-0000-0000-000000000001')$$, '%ACCOUNT_NOT_FOUND_OR_NOT_OWNED%', 'B cannot read A balance');
 select throws_like($$select public.post_transaction('a0000000-0000-0000-0000-000000000001','a1000000-0000-0000-0000-000000000001',5,'income','x',now())$$, '%ACCOUNT_NOT_FOUND_OR_NOT_OWNED%', 'B cannot post to A account');
 select throws_like($$select public.create_account_transfer('a0000000-0000-0000-0000-000000000002','a1000000-0000-0000-0000-000000000001','a2000000-0000-0000-0000-000000000002',5,'x',now())$$, '%ACCOUNT_NOT_FOUND_OR_NOT_OWNED%', 'B cannot transfer between A accounts');
-select throws_like($$select public.reconcile_account('a0000000-0000-0000-0000-000000000004','a1000000-0000-0000-0000-000000000001',1,'user_verified')$$, '%ACCOUNT_NOT_FOUND_OR_NOT_OWNED%', 'B cannot reconcile A account');
+select throws_like($$select public.reconcile_account('a0000000-0000-0000-0000-000000000004','a1000000-0000-0000-0000-000000000001',1,'user_verified',null,0)$$, '%ACCOUNT_NOT_FOUND_OR_NOT_OWNED%', 'B cannot reconcile A account');
 select throws_like($$select public.reverse_transaction('a0000000-0000-0000-0000-000000000003',(select '00000000-0000-0000-0000-000000000000'::uuid),'reason here')$$, '%TRANSACTION_NOT_FOUND%', 'B cannot reverse unknown or foreign transactions');
 
 -- B's own accounts cannot receive A's transfer legs
@@ -156,7 +156,7 @@ select throws_like($$select * from public.transactions$$, '%permission denied%',
 select throws_like($$select * from public.financial_accounts$$, '%permission denied%', 'anon cannot read accounts');
 select throws_like($$select public.get_account_balance('a1000000-0000-0000-0000-000000000001')$$, '%permission denied for function%', 'anon cannot execute get_account_balance');
 select throws_like($$select public.post_transaction(gen_random_uuid(),gen_random_uuid(),1,'income','x',now())$$, '%permission denied for function%', 'anon cannot execute post_transaction');
-select throws_like($$select public.reconcile_account(gen_random_uuid(),gen_random_uuid(),1,'user_verified')$$, '%permission denied for function%', 'anon cannot execute reconcile_account');
+select throws_like($$select public.reconcile_account(gen_random_uuid(),gen_random_uuid(),1,'user_verified',null,0)$$, '%permission denied for function%', 'anon cannot execute reconcile_account');
 
 -- Authenticated without a sub claim ------------------------------------------
 reset role;

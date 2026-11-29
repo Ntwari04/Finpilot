@@ -41,7 +41,7 @@ Supabase default privileges give `anon` and `authenticated` ALL on new public ta
 
 ## Still open
 - ~~Insufficient-balance policy~~ decided: allow and flag (see DATABASE.md).
-- `reconcile_account` still adjusts immediately; add preview/confirm.
+- ~~`reconcile_account` adjusts immediately~~ fixed in 009 (preview, then confirm against the previewed balance).
 - ~~Retention for `auth.users` cascade~~ decided: 30-day grace then hard delete (see DATABASE.md). Still to do: enable pg_cron schedule, state backup retention window.
 - Paired-transfer reversal; profile backfill.
 - Run on a real Supabase project (stub differences: `extensions` schema, `supabase_admin` default privileges).

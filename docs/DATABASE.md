@@ -46,6 +46,7 @@ Do not manually re-run individual migration statements against a database where 
 6. `006_hardening.sql` (immutability, anon lockdown, idempotency log, category FK, source-reference uniqueness)
 7. `007_least_privilege_table_grants.sql` (removes default ALL/TRUNCATE grants from `anon` and `authenticated`)
 8. `008_overdraft_flag_and_account_deletion.sql` (overdraft flag; account-deletion lifecycle)
+9. `009_reconcile_preview_and_confirm.sql` (reconciliation preview and confirm)
 
 ## Important implementation notes
 
@@ -111,8 +112,16 @@ reconcile_account(
   p_account_id uuid,
   p_observed_balance bigint,
   p_source text,
-  p_source_reference text default null
+  p_source_reference text default null,
+  p_expected_calculated_balance bigint default null   -- required when p_source = 'user_verified'
 ) returns uuid
+
+preview_reconciliation(               -- read-only
+  p_account_id uuid,
+  p_observed_balance bigint,
+  p_source text
+) returns table (calculated_balance bigint, observed_balance bigint, difference bigint,
+                 will_adjust boolean, adjustment_direction smallint)
 ```
 
 `create_account_transfer` and `reconcile_account` return their operation/record UUID, not a client-generated balance. Fetch the account balance after the operation if the UI needs to display the updated balance.
@@ -121,7 +130,7 @@ reconcile_account(
 
 | What | How |
 |---|---|
-| pgTAP tests (`supabase/tests/database/*.test.sql`: 182 assertions covering ledger maths, idempotency, reconciliation, RLS, grants, append-only, cross-user isolation, overdraft flag, account deletion) | `supabase test db` (CI does this) |
+| pgTAP tests (`supabase/tests/database/*.test.sql`: 216 assertions covering ledger maths, idempotency, reconciliation, RLS, grants, append-only, cross-user isolation, overdraft flag, account deletion, reconciliation preview) | `supabase test db` (CI does this) |
 | Concurrency checks (`supabase/tests/concurrency.sh`: parallel replays, transfers, posting vs reconciliation) | `DATABASE_URL=... bash supabase/tests/concurrency.sh` |
 | Quick local loop without the Supabase CLI | `bash scripts/run-db-tests.sh` (Docker only; uses a tiny pgTAP-compatible shim and an auth stub, so CI remains the authority) |
 | CI | `.github/workflows/database.yml`: fresh `supabase db start`, pgTAP, concurrency, then `db reset` and re-test |
@@ -140,3 +149,11 @@ Add a new pgTAP file for every new table, RPC or policy. A table without RLS fai
 5. **Scheduling is not set up by the migration.** On Supabase enable `pg_cron` and run once: `select cron.schedule('finpilot-purge-deleted-accounts', '0 2 * * *', 'select public.purge_deleted_accounts()');`
 
 Open points for the privacy owner: how long backups retain purged data (state the window in the privacy notice), and whether any record-keeping law or provider agreement requires keeping transaction data longer. Nothing in this repo has confirmed either.
+
+## Reconciliation flow (preview, then confirm)
+
+1. Client calls `preview_reconciliation(account, observed, 'user_verified')` and shows the user the calculated balance, the observed balance and the difference. Nothing is written.
+2. If the user accepts, the client calls `reconcile_account(op_id, account, observed, 'user_verified', reference, expected)` where `expected` is the `calculated_balance` from the preview.
+3. If the ledger changed in between, the call fails with `BALANCE_CHANGED`, books nothing and does not consume the `op_id`; the client previews again.
+4. A typed balance (`user_verified`) without `expected` fails with `EXPECTED_BALANCE_REQUIRED`, so it can never adjust the ledger unseen. Automatic trusted sources (`csv_statement`, `provider_api`) may omit `expected`; if they send it, it is checked the same way.
+5. The audit record stores `confirmed_against`. Replaying a confirmed call returns the original run even if the ledger has since moved on.

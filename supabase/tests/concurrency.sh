@@ -45,7 +45,7 @@ run_parallel xfer "$XFER"
 for i in $(seq 1 "$N"); do
   ( psql "$DATABASE_URL" -qAt -c "$(as_user "select public.post_transaction('e0000000-0000-0000-0000-0000000000$(printf %02d "$i")','$ACC1',10,'income','p$i','2026-11-01T00:00:00Z');")" >/dev/null 2>"$TMP/mix.$i" ) &
 done
-( psql "$DATABASE_URL" -qAt -c "$(as_user "select public.reconcile_account('f0000000-0000-0000-0000-000000000001','$ACC1',5000,'user_verified');")" >/dev/null 2>"$TMP/rec" ) &
+( psql "$DATABASE_URL" -qAt -c "$(as_user "select public.reconcile_account('f0000000-0000-0000-0000-000000000001','$ACC1',5000,'csv_statement');")" >/dev/null 2>"$TMP/rec" ) &
 wait
 cat "$TMP"/mix.* "$TMP/rec" | grep -i error && fail "errors during mixed load"
 BAL="$(psql "$DATABASE_URL" -qAt -c "$(as_user "select public.get_account_balance('$ACC1');")" | tail -1)"
