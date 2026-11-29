@@ -1,0 +1,66 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../features/auth/presentation/auth_providers.dart';
+import '../features/auth/presentation/forgot_password_screen.dart';
+import '../features/auth/presentation/login_screen.dart';
+import '../features/auth/presentation/register_screen.dart';
+import '../features/dashboard/presentation/home_screen.dart';
+import '../features/onboarding/presentation/onboarding_screen.dart';
+import '../features/onboarding/presentation/splash_screen.dart';
+import '../features/profile/presentation/profile_providers.dart';
+import '../features/settings/presentation/settings_screen.dart';
+import 'router_redirect.dart';
+
+final routerProvider = Provider<GoRouter>((ref) {
+  // GoRouter re-evaluates `redirect` whenever this notifier fires.
+  final refresh = ValueNotifier<int>(0);
+  ref.listen(authUserProvider, (_, _) => refresh.value++);
+  ref.listen(profileProvider, (_, _) => refresh.value++);
+
+  SessionStatus session() {
+    final auth = ref.read(authUserProvider);
+    if (auth.hasError) return SessionStatus.signedOut;
+    if (!auth.hasValue) return SessionStatus.loading;
+    return auth.requireValue == null
+        ? SessionStatus.signedOut
+        : SessionStatus.signedIn;
+  }
+
+  bool? onboardingCompleted() {
+    final profile = ref.read(profileProvider);
+    return profile.hasValue ? profile.requireValue?.onboardingCompleted : null;
+  }
+
+  final router = GoRouter(
+    initialLocation: Routes.splash,
+    refreshListenable: refresh,
+    redirect: (context, state) => computeRedirect(
+      session: session(),
+      onboardingCompleted: onboardingCompleted(),
+      location: state.matchedLocation,
+    ),
+    routes: [
+      GoRoute(path: Routes.splash, builder: (_, _) => const SplashScreen()),
+      GoRoute(path: Routes.login, builder: (_, _) => const LoginScreen()),
+      GoRoute(path: Routes.register, builder: (_, _) => const RegisterScreen()),
+      GoRoute(
+        path: Routes.forgotPassword,
+        builder: (_, _) => const ForgotPasswordScreen(),
+      ),
+      GoRoute(
+        path: Routes.onboarding,
+        builder: (_, _) => const OnboardingScreen(),
+      ),
+      GoRoute(path: Routes.home, builder: (_, _) => const HomeScreen()),
+      GoRoute(path: Routes.settings, builder: (_, _) => const SettingsScreen()),
+    ],
+  );
+
+  ref.onDispose(() {
+    router.dispose();
+    refresh.dispose();
+  });
+  return router;
+});

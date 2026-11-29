@@ -1,0 +1,52 @@
+/// Where the app is in its session lifecycle.
+enum SessionStatus { loading, signedOut, signedIn }
+
+class Routes {
+  Routes._();
+
+  static const splash = '/splash';
+  static const login = '/login';
+  static const register = '/register';
+  static const forgotPassword = '/forgot-password';
+  static const onboarding = '/onboarding';
+  static const home = '/home';
+  static const settings = '/settings';
+
+  /// Reachable without a session.
+  static const publicRoutes = {login, register, forgotPassword};
+}
+
+/// Pure routing rule, kept free of Flutter and Riverpod so it can be tested exhaustively.
+///
+/// [onboardingCompleted] is null while the profile is loading, failed to load, or does not exist.
+/// Returns the location to redirect to, or null to stay where we are.
+String? computeRedirect({
+  required SessionStatus session,
+  required bool? onboardingCompleted,
+  required String location,
+}) {
+  switch (session) {
+    case SessionStatus.loading:
+      return location == Routes.splash ? null : Routes.splash;
+
+    case SessionStatus.signedOut:
+      return Routes.publicRoutes.contains(location) ? null : Routes.login;
+
+    case SessionStatus.signedIn:
+      if (onboardingCompleted == null) {
+        // Profile still loading (or failed): the splash screen shows progress or a retry.
+        return location == Routes.splash ? null : Routes.splash;
+      }
+      if (!onboardingCompleted) {
+        return location == Routes.onboarding ? null : Routes.onboarding;
+      }
+      const authOnly = {
+        Routes.splash,
+        Routes.login,
+        Routes.register,
+        Routes.forgotPassword,
+        Routes.onboarding,
+      };
+      return authOnly.contains(location) ? Routes.home : null;
+  }
+}

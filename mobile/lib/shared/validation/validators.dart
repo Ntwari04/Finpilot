@@ -1,0 +1,41 @@
+/// Form validators. Each returns an error message, or null when the value is acceptable.
+/// Server-side rules remain authoritative; these only give quick feedback.
+class Validators {
+  Validators._();
+
+  static final _email = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$');
+
+  static String? email(String? value) {
+    final v = value?.trim() ?? '';
+    if (v.isEmpty) return 'Enter your email address.';
+    if (v.length > 254 || !_email.hasMatch(v)) {
+      return 'Enter a valid email address.';
+    }
+    return null;
+  }
+
+  /// Sign-in only checks presence; the server decides whether the password is right.
+  static String? passwordPresent(String? value) {
+    if ((value ?? '').isEmpty) return 'Enter your password.';
+    return null;
+  }
+
+  static const minPasswordLength = 8;
+
+  static String? newPassword(String? value) {
+    final v = value ?? '';
+    if (v.isEmpty) return 'Choose a password.';
+    if (v.length < minPasswordLength) {
+      return 'Use at least $minPasswordLength characters.';
+    }
+    if (v.trim().isEmpty) return 'The password cannot be only spaces.';
+    return null;
+  }
+
+  static String? fullName(String? value) {
+    final v = value?.trim() ?? '';
+    if (v.isEmpty) return 'Enter your name.';
+    if (v.length > 80) return 'Use 80 characters or fewer.';
+    return null;
+  }
+}

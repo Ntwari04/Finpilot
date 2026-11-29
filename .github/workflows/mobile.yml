@@ -1,0 +1,45 @@
+name: mobile
+
+on:
+  push:
+    branches: [main]
+    paths: ["mobile/**", ".github/workflows/mobile.yml"]
+  pull_request:
+    paths: ["mobile/**", ".github/workflows/mobile.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  analyze-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      - name: Formatting
+        run: dart format --output=none --set-exit-if-changed lib test
+
+      - name: Static analysis
+        run: flutter analyze --fatal-infos
+
+      - name: Tests
+        run: flutter test
+
+      # Fail the build if a privileged key ever ends up in the app source.
+      - name: No service-role or secret keys in the app
+        working-directory: .
+        run: |
+          if grep -rIE "service_role|sb_secret_" mobile/lib mobile/android/app/src mobile/pubspec.yaml; then
+            echo "A privileged Supabase key reference was found in the app."; exit 1
+          fi
