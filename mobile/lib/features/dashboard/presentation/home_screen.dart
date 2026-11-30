@@ -3,23 +3,49 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/router_redirect.dart';
+import '../../accounts/presentation/accounts_tab.dart';
 import '../../profile/presentation/profile_providers.dart';
-import '../../settings/presentation/deletion_banner.dart';
+import '../../transactions/presentation/activity_tab.dart';
+import 'overview_tab.dart';
 
-/// Placeholder home. Accounts, transactions and budgets arrive in later phases; this screen only shows
-/// what is true today so no unfinished module is exposed.
-class HomeScreen extends ConsumerWidget {
+/// The signed-in shell: Overview, Accounts and Activity. Plans, goals and the AI Manager are added when
+/// they exist, so no unfinished module is shown.
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final profile = ref.watch(profileProvider).asData?.value;
-    final name = (profile?.fullName ?? '').trim();
-    final theme = Theme.of(context);
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen> {
+  int _index = 0;
+
+  static const _titles = ['FinPilot', 'Accounts', 'Activity'];
+
+  @override
+  Widget build(BuildContext context) {
+    final readOnly = ref.watch(readOnlyProvider);
+
+    Widget? fab;
+    if (_index == 1) {
+      fab = FloatingActionButton.extended(
+        onPressed: readOnly ? null : () => context.push(Routes.accountNew),
+        icon: const Icon(Icons.add),
+        label: const Text('Add account'),
+      );
+    } else if (_index == 2) {
+      fab = FloatingActionButton.extended(
+        onPressed: readOnly
+            ? null
+            : () => context.push(Routes.transactionNew()),
+        icon: const Icon(Icons.add),
+        label: const Text('Add transaction'),
+      );
+    }
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('FinPilot'),
+        title: Text(_titles[_index]),
         actions: [
           IconButton(
             tooltip: 'Settings',
@@ -28,33 +54,29 @@ class HomeScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          if (profile?.deletionScheduledFor != null) const DeletionBanner(),
-          Text(
-            name.isEmpty ? 'Welcome' : 'Welcome, $name',
-            style: theme.textTheme.headlineSmall,
+      body: IndexedStack(
+        index: _index,
+        children: const [OverviewTab(), AccountsTab(), ActivityTab()],
+      ),
+      floatingActionButton: fab,
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _index,
+        onDestinationSelected: (i) => setState(() => _index = i),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home),
+            label: 'Overview',
           ),
-          const SizedBox(height: 16),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Your workspace is ready',
-                    style: theme.textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Adding accounts and recording transactions is the next thing we are building. '
-                    'Your sign-in and privacy settings already work.',
-                  ),
-                ],
-              ),
-            ),
+          NavigationDestination(
+            icon: Icon(Icons.account_balance_wallet_outlined),
+            selectedIcon: Icon(Icons.account_balance_wallet),
+            label: 'Accounts',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.receipt_long_outlined),
+            selectedIcon: Icon(Icons.receipt_long),
+            label: 'Activity',
           ),
         ],
       ),

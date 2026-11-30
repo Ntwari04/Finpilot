@@ -47,6 +47,7 @@ Do not manually re-run individual migration statements against a database where 
 7. `007_least_privilege_table_grants.sql` (removes default ALL/TRUNCATE grants from `anon` and `authenticated`)
 8. `008_overdraft_flag_and_account_deletion.sql` (overdraft flag; account-deletion lifecycle)
 9. `009_reconcile_preview_and_confirm.sql` (reconciliation preview and confirm)
+10. `010_ledger_entries_view.sql` (read model for the activity list)
 
 ## Important implementation notes
 
@@ -130,7 +131,7 @@ preview_reconciliation(               -- read-only
 
 | What | How |
 |---|---|
-| pgTAP tests (`supabase/tests/database/*.test.sql`: 216 assertions covering ledger maths, idempotency, reconciliation, RLS, grants, append-only, cross-user isolation, overdraft flag, account deletion, reconciliation preview) | `supabase test db` (CI does this) |
+| pgTAP tests (`supabase/tests/database/*.test.sql`: 244 assertions covering ledger maths, idempotency, reconciliation, RLS, grants, append-only, cross-user isolation, overdraft flag, account deletion, reconciliation preview, ledger_entries view) | `supabase test db` (CI does this) |
 | Concurrency checks (`supabase/tests/concurrency.sh`: parallel replays, transfers, posting vs reconciliation) | `DATABASE_URL=... bash supabase/tests/concurrency.sh` |
 | Inspection queries (not a test) | `scripts/verification.sql`, run manually in Studio or psql |
 | Quick local loop without the Supabase CLI | `bash scripts/run-db-tests.sh` (Docker only; uses a tiny pgTAP-compatible shim and an auth stub, so CI remains the authority) |
@@ -158,3 +159,9 @@ Open points for the privacy owner: how long backups retain purged data (state th
 3. If the ledger changed in between, the call fails with `BALANCE_CHANGED`, books nothing and does not consume the `op_id`; the client previews again.
 4. A typed balance (`user_verified`) without `expected` fails with `EXPECTED_BALANCE_REQUIRED`, so it can never adjust the ledger unseen. Automatic trusted sources (`csv_statement`, `provider_api`) may omit `expected`; if they send it, it is checked the same way.
 5. The audit record stores `confirmed_against`. Replaying a confirmed call returns the original run even if the ledger has since moved on.
+
+## Read model: `ledger_entries`
+
+The app lists activity from `public.ledger_entries`, never from raw `transactions`. For every posted entry it provides `signed_amount` (the entry's effect on the account balance, with reversals and adjustment direction already applied), `is_reversed`, and for transfers `transfer_id` and `counterpart_account_id`. The signs are computed in the database with the same rules as `get_account_balance`, so the app never re-derives them; a pgTAP test asserts that `opening_balance + sum(signed_amount)` equals `get_account_balance` for every account in a scenario that contains every entry type.
+
+The view is read-only for clients (it joins several tables, so it is not updatable, and only SELECT is granted). It runs with `security_invoker`, so RLS on `transactions` still applies.

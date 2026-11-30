@@ -1,0 +1,184 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../app/router_redirect.dart';
+import '../../../core/errors/data_failure.dart';
+import '../../profile/presentation/profile_providers.dart';
+import '../../transactions/presentation/activity_list.dart';
+import '../../transactions/presentation/transactions_providers.dart';
+import '../domain/account.dart';
+import 'account_tile.dart';
+import 'accounts_providers.dart';
+
+class AccountDetailScreen extends ConsumerWidget {
+  const AccountDetailScreen({super.key, required this.accountId});
+
+  final String accountId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final accounts = ref.watch(accountsProvider);
+    Account? account;
+    for (final a in accounts.asData?.value ?? const <Account>[]) {
+      if (a.id == accountId) account = a;
+    }
+
+    if (account == null) {
+      return Scaffold(
+        appBar: AppBar(),
+        body: Center(
+          child: accounts.isLoading
+              ? const CircularProgressIndicator(semanticsLabel: 'Loading')
+              : const Text('This account could not be found.'),
+        ),
+      );
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(account.name),
+        actions: [_Menu(account: account)],
+      ),
+      body: ActivityList(
+        accountId: accountId,
+        header: _Header(account: account),
+        emptyMessage: 'No transactions in this account yet.',
+      ),
+    );
+  }
+}
+
+class _Header extends ConsumerWidget {
+  const _Header({required this.account});
+
+  final Account account;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final readOnly = ref.watch(readOnlyProvider);
+
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Balance', style: theme.textTheme.labelLarge),
+              const SizedBox(height: 4),
+              Text(
+                account.balance.format(),
+                style: theme.textTheme.headlineMedium?.copyWith(
+                  color: account.isOverdrawn ? theme.colorScheme.error : null,
+                ),
+              ),
+              if (account.isOverdrawn)
+                const Padding(
+                  padding: EdgeInsets.only(top: 4),
+                  child: OverdrawnChip(),
+                ),
+              const SizedBox(height: 8),
+              Text(
+                'Opening balance ${account.openingBalance.format()}',
+                style: theme.textTheme.bodySmall,
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 48),
+                      ),
+                      onPressed: readOnly
+                          ? null
+                          : () => context.push(
+                              Routes.transactionNew(accountId: account.id),
+                            ),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Add'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 48),
+                      ),
+                      onPressed: readOnly
+                          ? null
+                          : () => context.push(
+                              Routes.transferNew(fromAccountId: account.id),
+                            ),
+                      icon: const Icon(Icons.swap_horiz),
+                      label: const Text('Transfer'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Menu extends ConsumerWidget {
+  const _Menu({required this.account});
+
+  final Account account;
+
+  Future<void> _archive(BuildContext context, WidgetRef ref) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Archive ${account.name}?'),
+        content: const Text(
+          'The account is hidden from your lists and can no longer receive entries. '
+          'Its history is kept.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Archive'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    final router = GoRouter.of(context);
+    try {
+      await ref.read(accountsRepositoryProvider).archive(account.id);
+      invalidateLedger(ref);
+      router.pop();
+    } on DataFailure catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final readOnly = ref.watch(readOnlyProvider);
+    return PopupMenuButton<String>(
+      tooltip: 'Account options',
+      enabled: !readOnly,
+      onSelected: (value) {
+        if (value == 'archive') _archive(context, ref);
+      },
+      itemBuilder: (_) => const [
+        PopupMenuItem(value: 'archive', child: Text('Archive account')),
+      ],
+    );
+  }
+}

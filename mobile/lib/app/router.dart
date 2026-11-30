@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../features/accounts/presentation/account_detail_screen.dart';
+import '../features/accounts/presentation/add_account_screen.dart';
 import '../features/auth/presentation/auth_providers.dart';
 import '../features/auth/presentation/forgot_password_screen.dart';
 import '../features/auth/presentation/login_screen.dart';
@@ -11,6 +13,8 @@ import '../features/onboarding/presentation/onboarding_screen.dart';
 import '../features/onboarding/presentation/splash_screen.dart';
 import '../features/profile/presentation/profile_providers.dart';
 import '../features/settings/presentation/settings_screen.dart';
+import '../features/transactions/presentation/add_transaction_screen.dart';
+import '../features/transactions/presentation/transfer_screen.dart';
 import 'router_redirect.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
@@ -55,6 +59,27 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: Routes.home, builder: (_, _) => const HomeScreen()),
       GoRoute(path: Routes.settings, builder: (_, _) => const SettingsScreen()),
+      // '/accounts/new' must come before '/accounts/:id' so "new" is not read as an id.
+      GoRoute(
+        path: Routes.accountNew,
+        builder: (_, _) => const AddAccountScreen(),
+      ),
+      GoRoute(
+        path: Routes.accountDetailPattern,
+        builder: (_, state) =>
+            AccountDetailScreen(accountId: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: Routes.transactionNewPath,
+        builder: (_, state) => AddTransactionScreen(
+          initialAccountId: state.uri.queryParameters['account'],
+        ),
+      ),
+      GoRoute(
+        path: Routes.transferNewPath,
+        builder: (_, state) =>
+            TransferScreen(fromAccountId: state.uri.queryParameters['from']),
+      ),
     ],
   );
 

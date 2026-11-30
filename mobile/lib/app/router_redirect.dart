@@ -11,6 +11,26 @@ class Routes {
   static const onboarding = '/onboarding';
   static const home = '/home';
   static const settings = '/settings';
+  static const accountNew = '/accounts/new';
+  static const accountDetailPattern = '/accounts/:id';
+  static const transactionNewPath = '/transactions/new';
+  static const transferNewPath = '/transfers/new';
+
+  static String accountDetail(String id) => '/accounts/$id';
+
+  static String transactionNew({String? accountId}) => accountId == null
+      ? transactionNewPath
+      : Uri(
+          path: transactionNewPath,
+          queryParameters: {'account': accountId},
+        ).toString();
+
+  static String transferNew({String? fromAccountId}) => fromAccountId == null
+      ? transferNewPath
+      : Uri(
+          path: transferNewPath,
+          queryParameters: {'from': fromAccountId},
+        ).toString();
 
   /// Reachable without a session.
   static const publicRoutes = {login, register, forgotPassword};

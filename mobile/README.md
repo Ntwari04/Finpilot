@@ -1,6 +1,6 @@
 # FinPilot mobile
 
-Flutter app (Android-first, iOS-compatible architecture). This is the Phase 1 shell: sign-up, sign-in, password reset, onboarding, a placeholder home, and settings with sign-out and account deletion. Accounts, transactions and budgets come in later phases.
+Flutter app (Android-first, iOS-compatible architecture). Phases 1 and 2: sign-up, sign-in, password reset, onboarding, settings with sign-out and account deletion, and now accounts, transactions, transfers, reversals and balances. Imports, reconciliation screens, budgets and the AI manager come in later phases.
 
 ## Run against a local Supabase
 
@@ -41,7 +41,9 @@ lib/
     auth/        domain (AuthRepository) / data (Supabase) / presentation
     profile/     domain / data / presentation (profile + deletion lifecycle)
     onboarding/  splash + three explanation pages
-    dashboard/   placeholder home
+    dashboard/   home shell (Overview, Accounts, Activity tabs)
+    accounts/    list, add, detail (balance, history), archive
+    transactions/ activity list (keyset paging), add transaction, transfer, reverse
     settings/    sign out, delete account, pending-deletion banner
 test/         unit, widget and whole-app flow tests against in-memory fakes
 ```
@@ -53,4 +55,9 @@ Screens depend on repository interfaces, never on Supabase directly; `main()` wi
 - **Session tokens** are stored in the platform keystore (`flutter_secure_storage`), not SharedPreferences.
 - **Android**: `minSdk 24`, `allowBackup=false`, `INTERNET` permission, cleartext HTTP only in the debug manifest (for the local emulator). No SMS permission is requested; SMS detection is a later, opt-in, policy-gated feature.
 - **Account deletion** calls the database lifecycle in migration 008: read-only for 30 days, cancellable, then permanently deleted.
-- **Not yet done**: localisation (strings are inline English), password-reset deep link handling, offline queue, and everything in Phase 2 onward.
+- **Balances and signs come from the database** (`account_balances`, `ledger_entries`). The app never adds up transactions itself.
+- **Every write carries an operation id** (a UUID made once per form). A retry after a dropped connection re-sends the same id, so the server returns the original result instead of posting twice. If the server reports the id was used for different details, the form warns and switches to a new id.
+- **Overdrafts are allowed and flagged** (text "Overdrawn" plus colour), never blocked; the transfer form warns before it happens.
+- **History is never edited.** "Reverse this entry" adds a linked reversal (reason required). Transfer legs cannot be reversed yet.
+- **Read-only while deletion is pending:** add and reverse buttons are disabled (the database also refuses).
+- **Not yet done**: reconciliation screens, CSV import, offline queue, transfer reversal, category management, localisation (strings are inline English) and password-reset deep-link handling.

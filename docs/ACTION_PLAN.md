@@ -93,3 +93,10 @@ Based on: PRD v1.0, TDS v1.0 (25 Nov 2026), and `FinPilot_Database_Foundation_v1
 
 ## 7. Suggested next step
 Do items 1-4 of Section 2 first (commit, dev project, apply and verify migrations, SQL review). That converts the draft into a known-good ledger baseline and reveals the real size of Phase 2.
+
+
+## Status (2026-11-30)
+- Backend verified on the real local Supabase stack (migrations 001-009: `db reset` clean, `test db` 216 tests pass). Migration 010 (`ledger_entries`) added after that and covered by 28 more assertions (pgTAP-shim run; not yet re-run on real Supabase).
+- Phase 1 (app shell, auth, onboarding, settings, deletion) and Phase 2 app features (accounts, activity, add transaction, transfer, reverse, balances) built, with 126 Flutter tests passing.
+- Not verified: the Android build and a real sign-in on a device or emulator; GitHub CI has never run.
+- Remaining Phase 2 gaps: paired-transfer reversal (blocked in the UI and database), backfill of profiles for pre-existing users.

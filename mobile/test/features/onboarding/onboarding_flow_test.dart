@@ -100,7 +100,7 @@ void main() {
       profile: profile,
     );
     expect(find.text('Welcome, Aline Uwase'), findsOneWidget);
-    expect(find.text('Your workspace is ready'), findsOneWidget);
+    expect(find.text('No accounts yet'), findsOneWidget);
   });
 
   testWidgets('the copy makes no bank-connection or SMS-reading promises', (

@@ -14,3 +14,9 @@ final profileProvider = FutureProvider<Profile?>((ref) async {
   if (user == null) return null;
   return ref.watch(profileRepositoryProvider).fetch();
 });
+
+/// True while account deletion is pending. The database refuses writes in that state; the UI uses this to
+/// disable the buttons up front instead of letting people fill in a form that cannot be saved.
+final readOnlyProvider = Provider<bool>(
+  (ref) => ref.watch(profileProvider).asData?.value?.isDeletionPending ?? false,
+);
