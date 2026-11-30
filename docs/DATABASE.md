@@ -132,6 +132,7 @@ preview_reconciliation(               -- read-only
 |---|---|
 | pgTAP tests (`supabase/tests/database/*.test.sql`: 216 assertions covering ledger maths, idempotency, reconciliation, RLS, grants, append-only, cross-user isolation, overdraft flag, account deletion, reconciliation preview) | `supabase test db` (CI does this) |
 | Concurrency checks (`supabase/tests/concurrency.sh`: parallel replays, transfers, posting vs reconciliation) | `DATABASE_URL=... bash supabase/tests/concurrency.sh` |
+| Inspection queries (not a test) | `scripts/verification.sql`, run manually in Studio or psql |
 | Quick local loop without the Supabase CLI | `bash scripts/run-db-tests.sh` (Docker only; uses a tiny pgTAP-compatible shim and an auth stub, so CI remains the authority) |
 | CI | `.github/workflows/database.yml`: fresh `supabase db start`, pgTAP, concurrency, then `db reset` and re-test |
 

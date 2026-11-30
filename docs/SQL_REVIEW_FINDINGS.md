@@ -31,7 +31,7 @@ Balance maths (income, expense, transfer, reversal, reconciliation); idempotent 
 - `auth.users` ON DELETE CASCADE removes ledger history; needs a retention decision.
 - Reversal date is `now()`, not the original date; confirm reporting intent.
 - Known gaps (TDS §18): paired-transfer reversal, profile backfill.
-- `verification.sql` only inspects; there are no assertions. `smoke_test.sql` is a manual probe, not pgTAP.
+- `scripts/verification.sql` only inspects (it is not a test; it lives outside `supabase/tests/` because `supabase test db` runs every `.sql` file there and expects a TAP plan).
 
 ## Fixed in 006 (beyond items 1-6)
 Concurrent-replay race (account lock taken before the idempotency check); reversal now locks the account; ledger/audit tables are append-only for all roles (cascade from auth.users still works); length limits and date bounds; new `operation_log` table. Source posting for `csv`/`provider` is now blocked on the client RPC; a server-only path is needed in Phase 3.
@@ -44,11 +44,14 @@ Supabase default privileges give `anon` and `authenticated` ALL on new public ta
 - ~~`reconcile_account` adjusts immediately~~ fixed in 009 (preview, then confirm against the previewed balance).
 - ~~Retention for `auth.users` cascade~~ decided: 30-day grace then hard delete (see DATABASE.md). Still to do: enable pg_cron schedule, state backup retention window.
 - Paired-transfer reversal; profile backfill.
-- Run on a real Supabase project (stub differences: `extensions` schema, `supabase_admin` default privileges).
-- Confirm the CI workflow runs green on GitHub (written and its steps exercised locally, but never executed by GitHub Actions) and that real pgTAP behaves as the local shim does (notably `throws_like` and running assertions under `set role`).
+- Run on a hosted (non-local) Supabase project; the local Supabase stack has now been verified (below).
+- Confirm the CI workflow runs green on GitHub (its steps were exercised locally but never executed by GitHub Actions).
 
 ## Recommended next step
 Add migration `006_hardening.sql` for items 1-6 plus the lock/race fixes, then convert `smoke_test.sql` into pgTAP tests that must pass in CI.
 
 ## Also found while testing 008
 The original `account_balances` view (004) never exposed `opening_balance`, so the balance query in `verification.sql` was broken. Fixed in 008 by appending the column.
+
+## Verified on the real local Supabase stack (2026-11-30)
+`npx supabase db reset` applied migrations 001-009 with no errors. `npx supabase test db` ran real pgTAP: 4 files, 216 tests, all `ok` (same count as the local shim run, so the shim hid nothing). The only failure was `verification.sql` being picked up as a test; it was moved to `scripts/`.
