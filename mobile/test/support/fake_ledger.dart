@@ -251,6 +251,52 @@ class FakeLedger {
     );
   }
 
+  void reverseTransfer(String operationId, String transferId, String reason) {
+    _guardWrite();
+    final fingerprint = 'revT|$transferId|$reason';
+    if (_operations[operationId] == fingerprint) return; // identical replay
+    if (_operations.containsKey(operationId)) {
+      throw const DataFailure(
+        DataFailureCode.idempotencyReused,
+        'This entry may already have been saved. Check Activity before trying again.',
+      );
+    }
+    final legs = _entries
+        .where(
+          (e) =>
+              e.transferId == transferId &&
+              (e.type == TransactionType.transferOut ||
+                  e.type == TransactionType.transferIn),
+        )
+        .toList();
+    if (legs.isEmpty) {
+      throw const DataFailure(
+        DataFailureCode.notFound,
+        'That transfer could not be found.',
+      );
+    }
+    if (_entries.any((e) => legs.any((l) => l.id == e.reversalOfId))) {
+      throw const DataFailure(
+        DataFailureCode.conflict,
+        'This transfer has already been reversed.',
+      );
+    }
+    _operations[operationId] = fingerprint;
+    for (final leg in legs) {
+      _entries.add(
+        _Stored(
+          id: _newId(),
+          accountId: leg.accountId,
+          type: TransactionType.reversal,
+          amount: leg.amount,
+          date: DateTime.now(),
+          description: 'Reversal: $reason',
+          reversalOfId: leg.id,
+        ),
+      );
+    }
+  }
+
   LedgerEntry _toEntry(_Stored e) => LedgerEntry(
     id: e.id,
     accountId: e.accountId,
@@ -447,6 +493,23 @@ class FakeTransactionsRepository implements TransactionsRepository {
       reason: reason,
     ));
     ledger.reverse(operationId, transactionId, reason);
+  }
+
+  final List<({String operationId, String transferId, String reason})>
+  reverseTransferCalls = [];
+
+  @override
+  Future<void> reverseTransfer({
+    required String operationId,
+    required String transferId,
+    required String reason,
+  }) async {
+    reverseTransferCalls.add((
+      operationId: operationId,
+      transferId: transferId,
+      reason: reason,
+    ));
+    ledger.reverseTransfer(operationId, transferId, reason);
   }
 
   @override

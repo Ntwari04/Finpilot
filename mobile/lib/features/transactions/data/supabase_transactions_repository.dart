@@ -124,6 +124,26 @@ class SupabaseTransactionsRepository implements TransactionsRepository {
   }
 
   @override
+  Future<void> reverseTransfer({
+    required String operationId,
+    required String transferId,
+    required String reason,
+  }) async {
+    try {
+      await _client.rpc(
+        'reverse_transfer',
+        params: {
+          'p_operation_id': operationId,
+          'p_transfer_id': transferId,
+          'p_reason': reason.trim(),
+        },
+      );
+    } catch (e) {
+      throw mapDataError(e);
+    }
+  }
+
+  @override
   Future<List<Category>> categories() async {
     try {
       final rows = await _client

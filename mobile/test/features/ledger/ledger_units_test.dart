@@ -106,6 +106,52 @@ void main() {
       }
     });
 
+    test(
+      'transfers are reversed as a whole: a leg offers the transfer reversal, not the entry one',
+      () {
+        LedgerEntry leg({
+          String? transferId,
+          bool reversed = false,
+          TransactionType type = TransactionType.transferOut,
+        }) => LedgerEntry(
+          id: 'a',
+          accountId: 'b',
+          type: type,
+          amount: const Money(1),
+          signedAmount: const Money(-1),
+          date: DateTime(2026),
+          dateRaw: '2026-01-01T00:00:00+00:00',
+          isReversed: reversed,
+          transferId: transferId,
+        );
+        expect(leg(transferId: 't1').canReverse, isFalse);
+        expect(leg(transferId: 't1').canReverseTransfer, isTrue);
+        expect(
+          leg(
+            transferId: 't1',
+            type: TransactionType.transferIn,
+          ).canReverseTransfer,
+          isTrue,
+        );
+        expect(
+          leg(transferId: 't1', reversed: true).canReverseTransfer,
+          isFalse,
+        );
+        expect(
+          leg(transferId: null).canReverseTransfer,
+          isFalse,
+          reason: 'needs the transfer id',
+        );
+        expect(
+          leg(
+            transferId: 't1',
+            type: TransactionType.expense,
+          ).canReverseTransfer,
+          isFalse,
+        );
+      },
+    );
+
     test('a reversed entry cannot be reversed again', () {
       LedgerEntry make({required bool reversed}) => LedgerEntry(
         id: 'a',
@@ -248,6 +294,8 @@ void main() {
           'ACCOUNT_NOT_FOUND_OR_NOT_OWNED': DataFailureCode.notFound,
           'IDEMPOTENCY_KEY_REUSED': DataFailureCode.idempotencyReused,
           'TRANSACTION_ALREADY_REVERSED': DataFailureCode.conflict,
+          'TRANSFER_ALREADY_REVERSED': DataFailureCode.conflict,
+          'TRANSFER_NOT_FOUND': DataFailureCode.notFound,
           'INVALID_AMOUNT': DataFailureCode.validation,
           'INVALID_TRANSACTION_DATE': DataFailureCode.validation,
           'TRANSFER_ACCOUNTS_MUST_DIFFER': DataFailureCode.validation,

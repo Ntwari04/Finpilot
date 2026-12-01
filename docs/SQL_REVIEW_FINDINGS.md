@@ -30,7 +30,7 @@ Balance maths (income, expense, transfer, reversal, reconciliation); idempotent 
 - Ledger tables are not protected against UPDATE/DELETE for roles that bypass grants (owner, service role); add a trigger.
 - `auth.users` ON DELETE CASCADE removes ledger history; needs a retention decision.
 - Reversal date is `now()`, not the original date; confirm reporting intent.
-- Known gaps (TDS §18): paired-transfer reversal, profile backfill.
+- ~~Known gaps (TDS §18): paired-transfer reversal, profile backfill~~ done in 011.
 - `scripts/verification.sql` only inspects (it is not a test; it lives outside `supabase/tests/` because `supabase test db` runs every `.sql` file there and expects a TAP plan).
 
 ## Fixed in 006 (beyond items 1-6)
@@ -43,7 +43,7 @@ Supabase default privileges give `anon` and `authenticated` ALL on new public ta
 - ~~Insufficient-balance policy~~ decided: allow and flag (see DATABASE.md).
 - ~~`reconcile_account` adjusts immediately~~ fixed in 009 (preview, then confirm against the previewed balance).
 - ~~Retention for `auth.users` cascade~~ decided: 30-day grace then hard delete (see DATABASE.md). Still to do: enable pg_cron schedule, state backup retention window.
-- Paired-transfer reversal; profile backfill.
+- ~~Paired-transfer reversal; profile backfill~~ done in 011.
 - Run on a hosted (non-local) Supabase project; the local Supabase stack has now been verified (below).
 - Confirm the CI workflow runs green on GitHub (its steps were exercised locally but never executed by GitHub Actions).
 

@@ -39,10 +39,10 @@ class _EntrySheet extends ConsumerStatefulWidget {
 class _EntrySheetState extends ConsumerState<_EntrySheet> {
   bool _busy = false;
 
-  Future<void> _reverse() async {
+  Future<void> _reverse({required bool wholeTransfer}) async {
     final reason = await showDialog<String>(
       context: context,
-      builder: (_) => const _ReasonDialog(),
+      builder: (_) => _ReasonDialog(wholeTransfer: wholeTransfer),
     );
     if (reason == null || !mounted) return;
 
@@ -50,17 +50,30 @@ class _EntrySheetState extends ConsumerState<_EntrySheet> {
     final navigator = Navigator.of(context);
     setState(() => _busy = true);
     try {
-      await ref
-          .read(transactionsRepositoryProvider)
-          .reverse(
-            // A fresh id per confirmed reversal. If this one is repeated the server answers "already reversed".
-            operationId: const Uuid().v4(),
-            transactionId: widget.entry.id,
-            reason: reason,
-          );
+      // A fresh id per confirmed reversal. If this one is repeated the server answers "already reversed".
+      final repo = ref.read(transactionsRepositoryProvider);
+      if (wholeTransfer) {
+        await repo.reverseTransfer(
+          operationId: const Uuid().v4(),
+          transferId: widget.entry.transferId!,
+          reason: reason,
+        );
+      } else {
+        await repo.reverse(
+          operationId: const Uuid().v4(),
+          transactionId: widget.entry.id,
+          reason: reason,
+        );
+      }
       invalidateLedger(ref);
       navigator.pop();
-      messenger.showSnackBar(const SnackBar(content: Text('Entry reversed.')));
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            wholeTransfer ? 'Transfer reversed.' : 'Entry reversed.',
+          ),
+        ),
+      );
     } on DataFailure catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(
@@ -84,8 +97,6 @@ class _EntrySheetState extends ConsumerState<_EntrySheet> {
       note = 'This entry has been reversed.';
     } else if (entry.type == TransactionType.reversal) {
       note = 'This entry cancels an earlier one.';
-    } else if (!entry.type.isReversible) {
-      note = 'Transfers cannot be reversed yet.';
     }
 
     return SafeArea(
@@ -119,12 +130,18 @@ class _EntrySheetState extends ConsumerState<_EntrySheet> {
               const SizedBox(height: 8),
               Text(note, style: theme.textTheme.bodySmall),
             ],
-            if (entry.canReverse) ...[
+            if (entry.canReverse || entry.canReverseTransfer) ...[
               const SizedBox(height: 16),
               OutlinedButton.icon(
-                onPressed: (_busy || readOnly) ? null : _reverse,
+                onPressed: (_busy || readOnly)
+                    ? null
+                    : () => _reverse(wholeTransfer: entry.canReverseTransfer),
                 icon: const Icon(Icons.history),
-                label: const Text('Reverse this entry'),
+                label: Text(
+                  entry.canReverseTransfer
+                      ? 'Reverse this transfer'
+                      : 'Reverse this entry',
+                ),
               ),
               if (readOnly)
                 Padding(
@@ -167,7 +184,9 @@ class _Detail extends StatelessWidget {
 }
 
 class _ReasonDialog extends StatefulWidget {
-  const _ReasonDialog();
+  const _ReasonDialog({required this.wholeTransfer});
+
+  final bool wholeTransfer;
 
   @override
   State<_ReasonDialog> createState() => _ReasonDialogState();
@@ -186,15 +205,20 @@ class _ReasonDialogState extends State<_ReasonDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Reverse this entry?'),
+      title: Text(
+        widget.wholeTransfer ? 'Reverse this transfer?' : 'Reverse this entry?',
+      ),
       content: Form(
         key: _formKey,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'The original stays in your history. A new entry is added that cancels its effect on the balance.',
+            Text(
+              widget.wholeTransfer
+                  ? 'Both sides are reversed together: the money goes back to the account it came from. '
+                        'The originals stay in your history.'
+                  : 'The original stays in your history. A new entry is added that cancels its effect on the balance.',
             ),
             const SizedBox(height: 12),
             TextFormField(

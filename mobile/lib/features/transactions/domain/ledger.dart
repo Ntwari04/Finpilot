@@ -72,6 +72,13 @@ class LedgerEntry {
 
   bool get canReverse => type.isReversible && !isReversed;
 
+  /// A transfer is reversed as a whole (both legs together), never one leg at a time.
+  bool get canReverseTransfer =>
+      (type == TransactionType.transferIn ||
+          type == TransactionType.transferOut) &&
+      transferId != null &&
+      !isReversed;
+
   factory LedgerEntry.fromRow(Map<String, dynamic> row) {
     final raw = row['transaction_date'] as String;
     return LedgerEntry(

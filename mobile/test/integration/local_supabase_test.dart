@@ -571,6 +571,225 @@ void main() {
     });
   });
 
+  group('reversing a whole transfer', () {
+    late Account from;
+    late Account to;
+    late String transferId;
+    final reverseOp = _uuid.v4();
+
+    test(
+      'both legs are reversed together, both balances restored, originals kept',
+      () async {
+        final fromId = await a.accounts.create(
+          name: 'TR from',
+          type: AccountType.bank,
+          openingBalance: const Money(10000),
+        );
+        final toId = await a.accounts.create(
+          name: 'TR to',
+          type: AccountType.cash,
+          openingBalance: Money.zero,
+        );
+        await a.tx.transfer(
+          operationId: _uuid.v4(),
+          fromAccountId: fromId,
+          toAccountId: toId,
+          amount: const Money(4000),
+          date: DateTime.now(),
+          description: 'to reverse',
+        );
+        from = await a.account('TR from');
+        to = await a.account('TR to');
+        expect(from.balance, const Money(6000));
+        expect(to.balance, const Money(4000));
+
+        final leg = (await a.tx.page(
+          accountId: from.id,
+          limit: 5,
+        )).entries.firstWhere((e) => e.type == TransactionType.transferOut);
+        expect(
+          leg.canReverse,
+          isFalse,
+          reason: 'a single leg is never reversible on its own',
+        );
+        expect(leg.canReverseTransfer, isTrue);
+        transferId = leg.transferId!;
+
+        await a.tx.reverseTransfer(
+          operationId: reverseOp,
+          transferId: transferId,
+          reason: 'wrong account',
+        );
+
+        expect((await a.account('TR from')).balance, const Money(10000));
+        expect((await a.account('TR to')).balance, Money.zero);
+
+        final fromEntries = (await a.tx.page(
+          accountId: from.id,
+          limit: 10,
+        )).entries;
+        final toEntries = (await a.tx.page(
+          accountId: to.id,
+          limit: 10,
+        )).entries;
+        expect(
+          fromEntries
+              .firstWhere((e) => e.type == TransactionType.transferOut)
+              .isReversed,
+          isTrue,
+        );
+        expect(
+          toEntries
+              .firstWhere((e) => e.type == TransactionType.transferIn)
+              .isReversed,
+          isTrue,
+        );
+        expect(
+          fromEntries
+              .firstWhere((e) => e.type == TransactionType.reversal)
+              .signedAmount,
+          const Money(4000),
+        );
+        expect(
+          toEntries
+              .firstWhere((e) => e.type == TransactionType.reversal)
+              .signedAmount,
+          const Money(-4000),
+        );
+        expect(
+          fromEntries,
+          hasLength(2),
+          reason: 'the transfer leg and its reversal, nothing else',
+        );
+      },
+    );
+
+    test(
+      'repeating the same request returns the original result and writes nothing more',
+      () async {
+        await a.tx.reverseTransfer(
+          operationId: reverseOp,
+          transferId: transferId,
+          reason: 'wrong account',
+        );
+        expect(
+          (await a.tx.page(
+            accountId: from.id,
+            limit: 10,
+          )).entries.where((e) => e.type == TransactionType.reversal),
+          hasLength(1),
+        );
+        expect((await a.account('TR from')).balance, const Money(10000));
+      },
+    );
+
+    test('reversing again with a new request is refused', () async {
+      await expectLater(
+        a.tx.reverseTransfer(
+          operationId: _uuid.v4(),
+          transferId: transferId,
+          reason: 'again',
+        ),
+        throwsA(
+          _failure(DataFailureCode.conflict).having(
+            (f) => f.message,
+            'message',
+            contains('already been reversed'),
+          ),
+        ),
+      );
+    });
+
+    test('the same operation id with a different reason is refused', () async {
+      await expectLater(
+        a.tx.reverseTransfer(
+          operationId: reverseOp,
+          transferId: transferId,
+          reason: 'something else',
+        ),
+        throwsA(_failure(DataFailureCode.idempotencyReused)),
+      );
+    });
+
+    test('a reason is required and an unknown transfer is not found', () async {
+      await expectLater(
+        a.tx.reverseTransfer(
+          operationId: _uuid.v4(),
+          transferId: transferId,
+          reason: 'x',
+        ),
+        throwsA(_failure(DataFailureCode.validation)),
+      );
+      await expectLater(
+        a.tx.reverseTransfer(
+          operationId: _uuid.v4(),
+          transferId: _uuid.v4(),
+          reason: 'no such transfer',
+        ),
+        throwsA(_failure(DataFailureCode.notFound)),
+      );
+    });
+
+    test('another user cannot reverse it', () async {
+      if (b.auth.currentUser == null) {
+        await b.auth.signUp(email: b.email, password: _password, fullName: 'B');
+      }
+      await expectLater(
+        b.tx.reverseTransfer(
+          operationId: _uuid.v4(),
+          transferId: transferId,
+          reason: 'not mine',
+        ),
+        throwsA(_failure(DataFailureCode.notFound)),
+      );
+    });
+
+    test(
+      'money already spent from the destination can still be reversed out, leaving it overdrawn',
+      () async {
+        final f2 = await a.accounts.create(
+          name: 'TR2 from',
+          type: AccountType.bank,
+          openingBalance: const Money(5000),
+        );
+        final t2 = await a.accounts.create(
+          name: 'TR2 to',
+          type: AccountType.cash,
+          openingBalance: Money.zero,
+        );
+        await a.tx.transfer(
+          operationId: _uuid.v4(),
+          fromAccountId: f2,
+          toAccountId: t2,
+          amount: const Money(3000),
+          date: DateTime.now(),
+        );
+        await _post(
+          a,
+          await a.account('TR2 to'),
+          2800,
+          TransactionType.expense,
+          note: 'spent it',
+        );
+        final leg = (await a.tx.page(
+          accountId: f2,
+          limit: 5,
+        )).entries.firstWhere((e) => e.type == TransactionType.transferOut);
+
+        await a.tx.reverseTransfer(
+          operationId: _uuid.v4(),
+          transferId: leg.transferId!,
+          reason: 'changed my mind',
+        );
+
+        final dest = await a.account('TR2 to');
+        expect(dest.balance, const Money(-2800));
+        expect(dest.isOverdrawn, isTrue);
+        expect((await a.account('TR2 from')).balance, const Money(5000));
+      },
+    );
+  });
+
   group('activity paging against the real PostgREST keyset filter', () {
     test(
       '45 entries sharing one timestamp page without repeats or gaps',
@@ -668,10 +887,16 @@ void main() {
 
   group('isolation between users', () {
     test('user B sees none of user A data', () async {
-      expect(
-        await b.auth.signUp(email: b.email, password: _password, fullName: 'B'),
-        SignUpResult.signedIn,
-      );
+      if (b.auth.currentUser == null) {
+        expect(
+          await b.auth.signUp(
+            email: b.email,
+            password: _password,
+            fullName: 'B',
+          ),
+          SignUpResult.signedIn,
+        );
+      }
       expect(await b.accounts.list(), isEmpty);
       expect((await b.tx.page(limit: 30)).entries, isEmpty);
     });
@@ -811,6 +1036,18 @@ void main() {
           a.tx.reverse(
             operationId: _uuid.v4(),
             transactionId: any.id,
+            reason: 'blocked',
+          ),
+          throwsA(_failure(DataFailureCode.readOnly)),
+        );
+        final unreversed = (await a.tx.page(
+          accountId: cash.id,
+          limit: 50,
+        )).entries.firstWhere((e) => e.canReverseTransfer);
+        await expectLater(
+          a.tx.reverseTransfer(
+            operationId: _uuid.v4(),
+            transferId: unreversed.transferId!,
             reason: 'blocked',
           ),
           throwsA(_failure(DataFailureCode.readOnly)),

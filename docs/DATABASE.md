@@ -48,6 +48,7 @@ Do not manually re-run individual migration statements against a database where 
 8. `008_overdraft_flag_and_account_deletion.sql` (overdraft flag; account-deletion lifecycle)
 9. `009_reconcile_preview_and_confirm.sql` (reconciliation preview and confirm)
 10. `010_ledger_entries_view.sql` (read model for the activity list)
+11. `011_reverse_transfer_and_profile_backfill.sql` (atomic transfer reversal; profile backfill)
 
 ## Important implementation notes
 
@@ -131,7 +132,7 @@ preview_reconciliation(               -- read-only
 
 | What | How |
 |---|---|
-| pgTAP tests (`supabase/tests/database/*.test.sql`: 244 assertions covering ledger maths, idempotency, reconciliation, RLS, grants, append-only, cross-user isolation, overdraft flag, account deletion, reconciliation preview, ledger_entries view) | `supabase test db` (CI does this) |
+| pgTAP tests (`supabase/tests/database/*.test.sql`: 289 assertions covering ledger maths, idempotency, reconciliation, RLS, grants, append-only, cross-user isolation, overdraft flag, account deletion, reconciliation preview, ledger_entries view, transfer reversal, profile backfill) | `supabase test db` (CI does this) |
 | Concurrency checks (`supabase/tests/concurrency.sh`: parallel replays, transfers, posting vs reconciliation) | `DATABASE_URL=... bash supabase/tests/concurrency.sh` |
 | Inspection queries (not a test) | `scripts/verification.sql`, run manually in Studio or psql |
 | Quick local loop without the Supabase CLI | `bash scripts/run-db-tests.sh` (Docker only; uses a tiny pgTAP-compatible shim and an auth stub, so CI remains the authority) |
@@ -165,3 +166,11 @@ Open points for the privacy owner: how long backups retain purged data (state th
 The app lists activity from `public.ledger_entries`, never from raw `transactions`. For every posted entry it provides `signed_amount` (the entry's effect on the account balance, with reversals and adjustment direction already applied), `is_reversed`, and for transfers `transfer_id` and `counterpart_account_id`. The signs are computed in the database with the same rules as `get_account_balance`, so the app never re-derives them; a pgTAP test asserts that `opening_balance + sum(signed_amount)` equals `get_account_balance` for every account in a scenario that contains every entry type.
 
 The view is read-only for clients (it joins several tables, so it is not updatable, and only SELECT is granted). It runs with `security_invoker`, so RLS on `transactions` still applies.
+
+## Reversing a transfer
+
+`reverse_transfer(operation_id, transfer_id, reason)` reverses **both** legs in one database transaction, or neither: it locks both accounts in id order, writes two linked reversal entries, and records one audit entry. It is idempotent (same operation id and reason returns the original result), refuses a second reversal (`TRANSFER_ALREADY_REVERSED`), a foreign or unknown transfer (`TRANSFER_NOT_FOUND`) and a missing reason, and is blocked while account deletion is pending. A single leg still cannot be reversed with `reverse_transaction`, because that would unbalance the pair. As with every other write, the overdraft policy applies: if the destination has already spent the money, the reversal is allowed and the account is flagged overdrawn.
+
+## Profile backfill
+
+`backfill_profiles()` (service role only) creates a profile for any auth user without one, using the sign-up name. It ran once when migration 011 was applied and is safe to re-run.

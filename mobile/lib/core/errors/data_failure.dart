@@ -78,6 +78,14 @@ const _known = <String, DataFailure>{
     DataFailureCode.conflict,
     'That reference has already been used.',
   ),
+  'TRANSFER_ALREADY_REVERSED': DataFailure(
+    DataFailureCode.conflict,
+    'This transfer has already been reversed.',
+  ),
+  'TRANSFER_NOT_FOUND': DataFailure(
+    DataFailureCode.notFound,
+    'That transfer could not be found.',
+  ),
   'TRANSACTION_ALREADY_REVERSED': DataFailure(
     DataFailureCode.conflict,
     'This entry has already been reversed.',

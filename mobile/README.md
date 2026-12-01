@@ -69,6 +69,6 @@ Screens depend on repository interfaces, never on Supabase directly; `main()` wi
 - **Balances and signs come from the database** (`account_balances`, `ledger_entries`). The app never adds up transactions itself.
 - **Every write carries an operation id** (a UUID made once per form). A retry after a dropped connection re-sends the same id, so the server returns the original result instead of posting twice. If the server reports the id was used for different details, the form warns and switches to a new id.
 - **Overdrafts are allowed and flagged** (text "Overdrawn" plus colour), never blocked; the transfer form warns before it happens.
-- **History is never edited.** "Reverse this entry" adds a linked reversal (reason required). Transfer legs cannot be reversed yet.
+- **History is never edited.** "Reverse this entry" adds a linked reversal (reason required). A transfer is reversed as a whole (both sides together); a single leg is never offered for reversal.
 - **Read-only while deletion is pending:** add and reverse buttons are disabled (the database also refuses).
-- **Not yet done**: reconciliation screens, CSV import, offline queue, transfer reversal, category management, localisation (strings are inline English) and password-reset deep-link handling.
+- **Not yet done**: reconciliation screens, CSV import, offline queue, category management, localisation (strings are inline English) and password-reset deep-link handling.

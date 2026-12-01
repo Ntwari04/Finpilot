@@ -33,6 +33,13 @@ abstract class TransactionsRepository {
     required String reason,
   });
 
+  /// Reverses both legs of a transfer in one step, or neither. The originals are kept.
+  Future<void> reverseTransfer({
+    required String operationId,
+    required String transferId,
+    required String reason,
+  });
+
   /// System categories plus the user's own.
   Future<List<Category>> categories();
 }

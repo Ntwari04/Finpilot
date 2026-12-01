@@ -727,7 +727,67 @@ void main() {
       },
     );
 
-    testWidgets('transfer legs explain that they cannot be reversed yet', (
+    testWidgets(
+      'a transfer is reversed as a whole: both sides, both balances, originals kept',
+      (tester) async {
+        final f = await _start(
+          tester,
+          seed: (f) {
+            f.ledger.addAccount('Bank', opening: 5000);
+            f.ledger.addAccount('Cash');
+          },
+        );
+        await tester.tap(find.widgetWithText(OutlinedButton, 'Transfer'));
+        await tester.pumpAndSettle();
+        await tester.enterText(field('Amount (RWF)'), '1,000');
+        await tester.tap(find.widgetWithText(FilledButton, 'Transfer'));
+        await tester.pumpAndSettle();
+
+        await openTab(tester, 'Activity');
+        await tester.tap(find.text('Transfer to Cash'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Reverse this entry'),
+          findsNothing,
+          reason: 'a single leg is never offered',
+        );
+        await tester.tap(find.text('Reverse this transfer'));
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining('Both sides are reversed together'),
+          findsOneWidget,
+        );
+        await tester.enterText(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.byType(TextFormField),
+          ),
+          'Wrong account',
+        );
+        await tester.tap(find.widgetWithText(FilledButton, 'Reverse'));
+        await tester.pumpAndSettle();
+
+        expect(
+          f.transactions.reverseTransferCalls.single.reason,
+          'Wrong account',
+        );
+        expect(
+          f.transactions.reverseCalls,
+          isEmpty,
+          reason: 'not done leg by leg',
+        );
+        expect(find.text('Transfer reversed.'), findsOneWidget);
+        expect(
+          find.text('Reversed'),
+          findsNWidgets(2),
+          reason: 'both original legs are marked',
+        );
+        expect(f.ledger.balanceOf(f.ledger.accounts()[0].id), 5000);
+        expect(f.ledger.balanceOf(f.ledger.accounts()[1].id), 0);
+      },
+    );
+
+    testWidgets('a reversed transfer is no longer offered for reversal', (
       tester,
     ) async {
       await _start(
@@ -742,12 +802,67 @@ void main() {
       await tester.enterText(field('Amount (RWF)'), '1,000');
       await tester.tap(find.widgetWithText(FilledButton, 'Transfer'));
       await tester.pumpAndSettle();
-
       await openTab(tester, 'Activity');
       await tester.tap(find.text('Transfer to Cash'));
       await tester.pumpAndSettle();
-      expect(find.text('Reverse this entry'), findsNothing);
-      expect(find.text('Transfers cannot be reversed yet.'), findsOneWidget);
+      await tester.tap(find.text('Reverse this transfer'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextFormField),
+        ),
+        'Mistake',
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Reverse'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Transfer to Cash'));
+      await tester.pumpAndSettle();
+      expect(find.text('Reverse this transfer'), findsNothing);
+      expect(find.text('This entry has been reversed.'), findsOneWidget);
+    });
+
+    testWidgets('a failed transfer reversal is reported and nothing changes', (
+      tester,
+    ) async {
+      final f = await _start(
+        tester,
+        seed: (f) {
+          f.ledger.addAccount('Bank', opening: 5000);
+          f.ledger.addAccount('Cash');
+        },
+      );
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Transfer'));
+      await tester.pumpAndSettle();
+      await tester.enterText(field('Amount (RWF)'), '1,000');
+      await tester.tap(find.widgetWithText(FilledButton, 'Transfer'));
+      await tester.pumpAndSettle();
+
+      f.ledger.nextWriteFailure = const DataFailure(
+        DataFailureCode.conflict,
+        'This transfer has already been reversed.',
+      );
+      await openTab(tester, 'Activity');
+      await tester.tap(find.text('Transfer to Cash'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Reverse this transfer'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextFormField),
+        ),
+        'Because',
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Reverse'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('This transfer has already been reversed.'),
+        findsOneWidget,
+      );
+      expect(find.text('Reversed'), findsNothing);
     });
 
     testWidgets('a failed reversal is reported and the entry is unchanged', (
