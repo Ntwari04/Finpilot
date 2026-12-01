@@ -6,6 +6,7 @@ import '../../auth/domain/auth_repository.dart';
 import '../../auth/presentation/auth_providers.dart';
 import '../../profile/domain/profile_repository.dart';
 import '../../profile/presentation/profile_providers.dart';
+import '../../outbox/presentation/outbox_providers.dart';
 import 'deletion_banner.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -27,6 +28,38 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Future<void> _signOut() async {
+    // Entries saved on this phone but not sent yet would be lost to the next person who signs in, so they are
+    // deleted on sign-out. Never do that without saying so.
+    final waiting = ref.read(outboxControllerProvider).pending;
+    if (waiting > 0) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Sign out and delete unsent entries?'),
+          content: Text(
+            '$waiting ${waiting == 1 ? 'entry has' : 'entries have'} not been sent yet. If you sign out now, '
+            '${waiting == 1 ? 'it' : 'they'} will be deleted from this phone and never recorded.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Stay signed in'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: Theme.of(context).colorScheme.error,
+                foregroundColor: Theme.of(context).colorScheme.onError,
+                minimumSize: const Size(0, 48),
+              ),
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Delete and sign out'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+      await ref.read(outboxControllerProvider.notifier).clearForSignOut();
+    }
     setState(() => _busy = true);
     try {
       await ref.read(authRepositoryProvider).signOut();

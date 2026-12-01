@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/router_redirect.dart';
+import '../../outbox/presentation/pending_widgets.dart';
 import '../../profile/presentation/profile_providers.dart';
 import 'account_tile.dart';
 import 'accounts_providers.dart';
@@ -11,7 +12,14 @@ class AccountsTab extends ConsumerWidget {
   const AccountsTab({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context, WidgetRef ref) => Column(
+    children: [
+      const PendingSyncBanner(),
+      Expanded(child: _buildList(context, ref)),
+    ],
+  );
+
+  Widget _buildList(BuildContext context, WidgetRef ref) {
     final accounts = ref.watch(accountsProvider);
     final readOnly = ref.watch(readOnlyProvider);
 

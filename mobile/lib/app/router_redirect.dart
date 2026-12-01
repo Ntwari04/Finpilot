@@ -11,6 +11,7 @@ class Routes {
   static const onboarding = '/onboarding';
   static const home = '/home';
   static const settings = '/settings';
+  static const outbox = '/outbox';
   static const accountNew = '/accounts/new';
   static const accountDetailPattern = '/accounts/:id';
   static const importPattern = '/accounts/:id/import';

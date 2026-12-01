@@ -15,6 +15,7 @@ import '../features/auth/presentation/register_screen.dart';
 import '../features/dashboard/presentation/home_screen.dart';
 import '../features/onboarding/presentation/onboarding_screen.dart';
 import '../features/onboarding/presentation/splash_screen.dart';
+import '../features/outbox/presentation/outbox_screen.dart';
 import '../features/profile/presentation/profile_providers.dart';
 import '../features/settings/presentation/settings_screen.dart';
 import '../features/transactions/presentation/add_transaction_screen.dart';
@@ -63,6 +64,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: Routes.home, builder: (_, _) => const HomeScreen()),
       GoRoute(path: Routes.settings, builder: (_, _) => const SettingsScreen()),
+      GoRoute(path: Routes.outbox, builder: (_, _) => const OutboxScreen()),
       // '/accounts/new' must come before '/accounts/:id' so "new" is not read as an id.
       GoRoute(
         path: Routes.accountNew,

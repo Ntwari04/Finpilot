@@ -5,6 +5,9 @@ import '../../../shared/money/money.dart';
 import '../domain/ledger.dart';
 import '../domain/transactions_repository.dart';
 
+/// How long a posting or transfer may take before it is treated as a connection problem.
+const kWriteTimeout = Duration(seconds: 20);
+
 class SupabaseTransactionsRepository implements TransactionsRepository {
   SupabaseTransactionsRepository(this._client);
 
@@ -60,18 +63,22 @@ class SupabaseTransactionsRepository implements TransactionsRepository {
     String? categoryId,
   }) async {
     try {
-      await _client.rpc(
-        'post_transaction',
-        params: {
-          'p_operation_id': operationId,
-          'p_account_id': accountId,
-          'p_amount': amount.amount,
-          'p_transaction_type': type.dbValue,
-          'p_description': _blankToNull(description),
-          'p_transaction_date': date.toUtc().toIso8601String(),
-          'p_category_id': categoryId,
-        },
-      );
+      // A timeout counts as a connection problem. The request may still reach the server, which is safe: the
+      // same operation id is sent again later and recorded once.
+      await _client
+          .rpc(
+            'post_transaction',
+            params: {
+              'p_operation_id': operationId,
+              'p_account_id': accountId,
+              'p_amount': amount.amount,
+              'p_transaction_type': type.dbValue,
+              'p_description': _blankToNull(description),
+              'p_transaction_date': date.toUtc().toIso8601String(),
+              'p_category_id': categoryId,
+            },
+          )
+          .timeout(kWriteTimeout);
     } catch (e) {
       throw mapDataError(e);
     }
@@ -87,17 +94,19 @@ class SupabaseTransactionsRepository implements TransactionsRepository {
     String? description,
   }) async {
     try {
-      await _client.rpc(
-        'create_account_transfer',
-        params: {
-          'p_operation_id': operationId,
-          'p_from_account_id': fromAccountId,
-          'p_to_account_id': toAccountId,
-          'p_amount': amount.amount,
-          'p_description': _blankToNull(description),
-          'p_transaction_date': date.toUtc().toIso8601String(),
-        },
-      );
+      await _client
+          .rpc(
+            'create_account_transfer',
+            params: {
+              'p_operation_id': operationId,
+              'p_from_account_id': fromAccountId,
+              'p_to_account_id': toAccountId,
+              'p_amount': amount.amount,
+              'p_description': _blankToNull(description),
+              'p_transaction_date': date.toUtc().toIso8601String(),
+            },
+          )
+          .timeout(kWriteTimeout);
     } catch (e) {
       throw mapDataError(e);
     }

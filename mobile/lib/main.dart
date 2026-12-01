@@ -1,5 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app/app.dart';
@@ -14,6 +17,9 @@ import 'features/imports/presentation/import_providers.dart';
 import 'features/profile/data/supabase_profile_repository.dart';
 import 'features/reconciliation/data/supabase_reconciliation_repository.dart';
 import 'features/reconciliation/presentation/reconciliation_providers.dart';
+import 'features/outbox/data/device_services.dart';
+import 'features/outbox/domain/outbox_store.dart';
+import 'features/outbox/presentation/outbox_providers.dart';
 import 'features/profile/presentation/profile_providers.dart';
 import 'features/transactions/data/supabase_transactions_repository.dart';
 import 'features/transactions/presentation/transactions_providers.dart';
@@ -34,6 +40,14 @@ Future<void> main() async {
   );
   final client = Supabase.instance.client;
 
+  // Entries saved while offline live in an encrypted file in the app's private folder; the key is in the
+  // platform keystore.
+  final supportDir = await getApplicationSupportDirectory();
+  final outboxStore = EncryptedFileOutboxStore(
+    directory: Directory('${supportDir.path}${Platform.pathSeparator}outbox'),
+    keys: SecureOutboxKeyStore(),
+  );
+
   runApp(
     ProviderScope(
       overrides: [
@@ -51,6 +65,10 @@ Future<void> main() async {
         ),
         reconciliationRepositoryProvider.overrideWithValue(
           SupabaseReconciliationRepository(client),
+        ),
+        outboxStoreProvider.overrideWithValue(outboxStore),
+        connectivityMonitorProvider.overrideWithValue(
+          ConnectivityPlusMonitor(),
         ),
         importRepositoryProvider.overrideWithValue(
           SupabaseImportRepository(client),

@@ -11,6 +11,7 @@ import '../../accounts/domain/account.dart';
 import '../../accounts/presentation/accounts_providers.dart';
 import '../../auth/presentation/auth_scaffold.dart';
 import '../domain/ledger.dart';
+import '../../outbox/presentation/outbox_providers.dart';
 import 'transactions_providers.dart';
 
 class AddTransactionScreen extends ConsumerWidget {
@@ -102,18 +103,23 @@ class _TransactionFormState extends ConsumerState<_TransactionForm> {
       _error = null;
     });
     try {
-      await ref
-          .read(transactionsRepositoryProvider)
-          .post(
-            operationId: _operationId,
-            accountId: _accountId,
-            amount: Money.tryParse(_amount.text)!,
-            type: _type,
-            date: entryTimestamp(_day),
-            description: _description.text,
-            categoryId: _categoryId,
-          );
+      final messenger = ScaffoldMessenger.of(context);
+      final outcome = await saveOrQueuePost(
+        ref,
+        operationId: _operationId,
+        accountId: _accountId,
+        amount: Money.tryParse(_amount.text)!,
+        type: _type,
+        date: entryTimestamp(_day),
+        description: _description.text,
+        categoryId: _categoryId,
+      );
       invalidateLedger(ref);
+      if (outcome == SaveOutcome.queued) {
+        messenger.showSnackBar(
+          const SnackBar(content: Text(kSavedOfflineMessage)),
+        );
+      }
       if (mounted) context.pop();
     } on DataFailure catch (e) {
       if (!mounted) return;

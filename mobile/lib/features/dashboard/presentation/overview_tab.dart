@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../app/router_redirect.dart';
 import '../../../shared/money/money.dart';
 import '../../accounts/presentation/accounts_providers.dart';
+import '../../outbox/presentation/pending_widgets.dart';
 import '../../profile/presentation/profile_providers.dart';
 import '../../settings/presentation/deletion_banner.dart';
 
@@ -37,6 +38,7 @@ class OverviewTab extends ConsumerWidget {
         padding: const EdgeInsets.all(16),
         children: [
           if (profile?.deletionScheduledFor != null) const DeletionBanner(),
+          const PendingSyncBanner(),
           Text(
             name.isEmpty ? 'Welcome' : 'Welcome, $name',
             style: theme.textTheme.headlineSmall,

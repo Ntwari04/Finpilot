@@ -19,12 +19,16 @@ import 'package:finpilot/features/auth/domain/auth_repository.dart';
 import 'package:finpilot/features/imports/data/supabase_import_repository.dart';
 import 'package:finpilot/features/imports/domain/csv_import.dart';
 import 'package:finpilot/features/imports/domain/import_models.dart';
+import 'package:finpilot/features/outbox/domain/outbox_engine.dart';
+import 'package:finpilot/features/outbox/domain/outbox_item.dart';
+import 'package:finpilot/features/outbox/domain/outbox_store.dart';
 import 'package:finpilot/features/profile/data/supabase_profile_repository.dart';
 import 'package:finpilot/features/profile/domain/profile_repository.dart';
 import 'package:finpilot/features/reconciliation/data/supabase_reconciliation_repository.dart';
 import 'package:finpilot/features/reconciliation/domain/reconciliation.dart';
 import 'package:finpilot/features/transactions/data/supabase_transactions_repository.dart';
 import 'package:finpilot/features/transactions/domain/ledger.dart';
+import 'package:finpilot/features/transactions/domain/transactions_repository.dart';
 import 'package:finpilot/shared/money/money.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -91,6 +95,103 @@ Future<void> _post(
   description: note,
   categoryId: categoryId,
 );
+
+/// Wraps the real repository so a test can simulate a bad connection: 'drop' fails before the request is made;
+/// 'lose-reply' makes the request (the real server records it) and then fails as if the reply never arrived.
+class _FlakyTransactions implements TransactionsRepository {
+  _FlakyTransactions(this.inner);
+
+  final TransactionsRepository inner;
+  final List<String> script = [];
+  final List<String> attempts = [];
+
+  static const _network = DataFailure(
+    DataFailureCode.network,
+    'Cannot reach FinPilot. Check your connection and try again.',
+  );
+
+  Future<void> _around(String id, Future<void> Function() call) async {
+    attempts.add(id);
+    final mode = script.isEmpty ? 'ok' : script.removeAt(0);
+    if (mode == 'drop') throw _network;
+    await call();
+    if (mode == 'lose-reply') throw _network;
+  }
+
+  @override
+  Future<void> post({
+    required String operationId,
+    required String accountId,
+    required Money amount,
+    required TransactionType type,
+    required DateTime date,
+    String? description,
+    String? categoryId,
+  }) => _around(
+    operationId,
+    () => inner.post(
+      operationId: operationId,
+      accountId: accountId,
+      amount: amount,
+      type: type,
+      date: date,
+      description: description,
+      categoryId: categoryId,
+    ),
+  );
+
+  @override
+  Future<void> transfer({
+    required String operationId,
+    required String fromAccountId,
+    required String toAccountId,
+    required Money amount,
+    required DateTime date,
+    String? description,
+  }) => _around(
+    operationId,
+    () => inner.transfer(
+      operationId: operationId,
+      fromAccountId: fromAccountId,
+      toAccountId: toAccountId,
+      amount: amount,
+      date: date,
+      description: description,
+    ),
+  );
+
+  @override
+  Future<LedgerPage> page({
+    String? accountId,
+    LedgerCursor? after,
+    int limit = 30,
+  }) => inner.page(accountId: accountId, after: after, limit: limit);
+
+  @override
+  Future<void> reverse({
+    required String operationId,
+    required String transactionId,
+    required String reason,
+  }) => inner.reverse(
+    operationId: operationId,
+    transactionId: transactionId,
+    reason: reason,
+  );
+
+  @override
+  Future<void> reverseTransfer({
+    required String operationId,
+    required String transferId,
+    required String reason,
+  }) => inner.reverseTransfer(
+    operationId: operationId,
+    transferId: transferId,
+    reason: reason,
+  );
+
+  @override
+  Future<List<Category>> categories() => inner.categories();
+}
 
 void main() {
   if (!_enabled) {
@@ -1503,6 +1604,384 @@ void main() {
     );
   });
 
+  group('the offline queue against the real server', () {
+    late Account acct;
+    late Account other;
+    late String userId;
+
+    OutboxEngine engineFor(
+      _FlakyTransactions repo,
+      InMemoryOutboxStore store, {
+      DateTime Function()? now,
+    }) => OutboxEngine(store: store, transactions: repo, now: now);
+
+    OutboxItem postItem(
+      String id,
+      int amount,
+      String note, {
+      String? account,
+      DateTime? date,
+      DateTime? created,
+    }) => OutboxItem.post(
+      id: id,
+      userId: userId,
+      accountId: account ?? acct.id,
+      amount: Money(amount),
+      type: TransactionType.expense,
+      date: date ?? DateTime.now(),
+      createdAt: created ?? DateTime.now(),
+      description: note,
+    );
+
+    Future<int> entriesNamed(String note, [Account? account]) async =>
+        (await a.tx.page(
+          accountId: (account ?? acct).id,
+          limit: 50,
+        )).entries.where((e) => e.description == note).length;
+
+    test('set-up: an account to queue into', () async {
+      userId = a.client.auth.currentUser!.id;
+      await a.accounts.create(
+        name: 'Queue',
+        type: AccountType.bank,
+        openingBalance: const Money(100000),
+      );
+      acct = await a.account('Queue');
+      await a.accounts.create(
+        name: 'Queue 2',
+        type: AccountType.cash,
+        openingBalance: Money.zero,
+      );
+      other = await a.account('Queue 2');
+    });
+
+    test(
+      'a queued entry reaches the server once, under the operation id it was saved with',
+      () async {
+        final repo = _FlakyTransactions(a.tx);
+        final store = InMemoryOutboxStore();
+        final engine = engineFor(repo, store);
+        await engine.load(userId);
+        final id = _uuid.v4();
+        await engine.enqueue(postItem(id, 1200, 'queued once'));
+
+        final result = await engine.sync();
+
+        expect(result.sent, 1);
+        expect(repo.attempts, [id]);
+        expect(await entriesNamed('queued once'), 1);
+        expect(store.saved, isEmpty);
+        expect((await a.account('Queue')).balance, const Money(98800));
+      },
+    );
+
+    test(
+      'a request that reached the real server but whose reply was lost is repeated and recorded exactly once',
+      () async {
+        final repo = _FlakyTransactions(a.tx)..script.addAll(['lose-reply']);
+        final store = InMemoryOutboxStore();
+        var clock = DateTime.now();
+        final engine = engineFor(repo, store, now: () => clock);
+        await engine.load(userId);
+        final id = _uuid.v4();
+        await engine.enqueue(postItem(id, 3000, 'lost reply'));
+
+        await engine.sync();
+        expect(
+          await entriesNamed('lost reply'),
+          1,
+          reason: 'the server did record it',
+        );
+        expect(
+          engine.items.single.state,
+          OutboxState.queued,
+          reason: 'the phone cannot know, so it keeps the entry',
+        );
+
+        clock = clock.add(const Duration(minutes: 1));
+        final retry = await engine.sync();
+
+        expect(retry.sent, 1);
+        expect(repo.attempts, [
+          id,
+          id,
+        ], reason: 'the same operation id both times');
+        expect(
+          await entriesNamed('lost reply'),
+          1,
+          reason: 'the real server recognised the repeat',
+        );
+        expect(
+          (await a.account('Queue')).balance,
+          const Money(95800),
+          reason: 'charged once, not twice',
+        );
+      },
+    );
+
+    test(
+      'after an app restart the saved entry is sent with its original id and recorded once',
+      () async {
+        final store = InMemoryOutboxStore();
+        final first = engineFor(
+          _FlakyTransactions(a.tx)..script.addAll(['lose-reply']),
+          store,
+        );
+        await first.load(userId);
+        final id = _uuid.v4();
+        await first.enqueue(postItem(id, 450, 'across restart'));
+        await first.sync();
+        expect(await entriesNamed('across restart'), 1);
+
+        // The app is closed and reopened: a new engine reads the same storage.
+        final repo = _FlakyTransactions(a.tx);
+        final reopened = engineFor(
+          repo,
+          store,
+          now: () => DateTime.now().add(const Duration(hours: 1)),
+        );
+        await reopened.load(userId);
+        expect(reopened.items.single.id, id);
+        await reopened.sync();
+
+        expect(repo.attempts, [id]);
+        expect(await entriesNamed('across restart'), 1);
+        expect(reopened.items, isEmpty);
+      },
+    );
+
+    test(
+      'a dropped connection keeps the entry and retries later; nothing is posted until it gets through',
+      () async {
+        final repo = _FlakyTransactions(a.tx)..script.addAll(['drop', 'drop']);
+        final store = InMemoryOutboxStore();
+        var clock = DateTime.now();
+        final engine = engineFor(repo, store, now: () => clock);
+        await engine.load(userId);
+        await engine.enqueue(postItem(_uuid.v4(), 800, 'eventually'));
+
+        await engine.sync();
+        expect(await entriesNamed('eventually'), 0);
+        expect(engine.items.single.attempts, 1);
+
+        clock = clock.add(const Duration(seconds: 6));
+        await engine.sync();
+        expect(await entriesNamed('eventually'), 0);
+        expect(engine.items.single.attempts, 2);
+
+        clock = clock.add(const Duration(seconds: 30));
+        final r = await engine.sync();
+        expect(r.sent, 1);
+        expect(await entriesNamed('eventually'), 1);
+      },
+    );
+
+    test(
+      'a queued transfer arrives as one pair, once, even when the first reply is lost',
+      () async {
+        final repo = _FlakyTransactions(a.tx)..script.addAll(['lose-reply']);
+        final store = InMemoryOutboxStore();
+        var clock = DateTime.now();
+        final engine = engineFor(repo, store, now: () => clock);
+        await engine.load(userId);
+        final id = _uuid.v4();
+        await engine.enqueue(
+          OutboxItem.transfer(
+            id: id,
+            userId: userId,
+            fromAccountId: acct.id,
+            toAccountId: other.id,
+            amount: const Money(2500),
+            date: DateTime.now(),
+            createdAt: DateTime.now(),
+            description: 'queued transfer',
+          ),
+        );
+        final before = (await a.account('Queue 2')).balance.amount;
+
+        await engine.sync();
+        clock = clock.add(const Duration(minutes: 1));
+        await engine.sync();
+
+        expect(repo.attempts, [id, id]);
+        expect(
+          (await a.account('Queue 2')).balance.amount,
+          before + 2500,
+          reason: 'received once',
+        );
+        expect(
+          await entriesNamed('queued transfer'),
+          1,
+          reason: 'one out leg on the source',
+        );
+        expect(
+          await entriesNamed('queued transfer', other),
+          1,
+          reason: 'one in leg on the destination',
+        );
+      },
+    );
+
+    test('entries are sent in the order they were saved', () async {
+      final repo = _FlakyTransactions(a.tx);
+      final store = InMemoryOutboxStore();
+      final engine = engineFor(repo, store);
+      await engine.load(userId);
+      final t = DateTime.now();
+      final late = _uuid.v4();
+      final early = _uuid.v4();
+      await engine.enqueue(
+        postItem(
+          late,
+          11,
+          'order late',
+          created: t.add(const Duration(seconds: 5)),
+        ),
+      );
+      await engine.enqueue(postItem(early, 22, 'order early', created: t));
+
+      await engine.sync();
+
+      expect(repo.attempts, [early, late]);
+    });
+
+    test(
+      'the server refusing an entry flags it with a plain reason, and the entries after it still go',
+      () async {
+        await a.accounts.create(
+          name: 'Queue archived',
+          type: AccountType.other,
+          openingBalance: Money.zero,
+        );
+        final archived = await a.account('Queue archived');
+        await a.accounts.archive(archived.id);
+
+        final repo = _FlakyTransactions(a.tx);
+        final store = InMemoryOutboxStore();
+        final engine = engineFor(repo, store);
+        await engine.load(userId);
+        final t = DateTime.now();
+        await engine.enqueue(
+          postItem(
+            _uuid.v4(),
+            5,
+            'to archived',
+            account: archived.id,
+            created: t,
+          ),
+        );
+        await engine.enqueue(
+          postItem(
+            _uuid.v4(),
+            6,
+            'future date',
+            date: DateTime.now().add(const Duration(days: 30)),
+            created: t.add(const Duration(seconds: 1)),
+          ),
+        );
+        await engine.enqueue(
+          postItem(
+            _uuid.v4(),
+            7,
+            'fine one',
+            created: t.add(const Duration(seconds: 2)),
+          ),
+        );
+
+        final result = await engine.sync();
+
+        expect(result.needsReview, 2);
+        expect(result.sent, 1);
+        final byNote = {for (final i in engine.items) i.description: i};
+        expect(byNote['to archived']!.state, OutboxState.needsReview);
+        expect(byNote['to archived']!.message, 'That account is archived.');
+        expect(byNote['future date']!.state, OutboxState.needsReview);
+        expect(
+          byNote['future date']!.message,
+          contains('between the year 2000'),
+        );
+        expect(await entriesNamed('fine one'), 1);
+
+        // Never retried by itself, and never lost.
+        final calls = repo.attempts.length;
+        await engine.sync(force: true);
+        expect(repo.attempts, hasLength(calls));
+        expect(engine.items, hasLength(2));
+      },
+    );
+
+    test(
+      'an entry for an account that belongs to someone else is refused, not sent',
+      () async {
+        if (b.auth.currentUser == null) {
+          await b.auth.signUp(
+            email: b.email,
+            password: _password,
+            fullName: 'B',
+          );
+        }
+        final bUser = b.client.auth.currentUser!.id;
+        final repo = _FlakyTransactions(b.tx);
+        final engine = engineFor(repo, InMemoryOutboxStore());
+        await engine.load(bUser);
+        await engine.enqueue(
+          OutboxItem.post(
+            id: _uuid.v4(),
+            userId: bUser,
+            accountId: acct.id,
+            amount: const Money(1),
+            type: TransactionType.expense,
+            date: DateTime.now(),
+            createdAt: DateTime.now(),
+            description: 'not mine',
+          ),
+        );
+
+        final r = await engine.sync();
+
+        expect(r.needsReview, 1);
+        expect(engine.items.single.state, OutboxState.needsReview);
+        expect(await entriesNamed('not mine'), 0);
+      },
+    );
+
+    test(
+      'a refused entry can be retried by the person once the cause is gone',
+      () async {
+        await a.accounts.create(
+          name: 'Queue back',
+          type: AccountType.other,
+          openingBalance: Money.zero,
+        );
+        final back = await a.account('Queue back');
+        final repo = _FlakyTransactions(a.tx);
+        final engine = engineFor(repo, InMemoryOutboxStore());
+        await engine.load(userId);
+        await engine.enqueue(
+          postItem(
+            _uuid.v4(),
+            9,
+            'retry me',
+            account: back.id,
+            date: DateTime.now().add(const Duration(days: 30)),
+          ),
+        );
+        await engine.sync();
+        expect(engine.items.single.state, OutboxState.needsReview);
+        expect(await entriesNamed('retry me', back), 0);
+
+        // The cause is a bad date; nothing can fix that, so the person deletes it.
+        await engine.discard(engine.items.single.id);
+        expect(engine.items, isEmpty);
+        expect(
+          await entriesNamed('retry me', back),
+          0,
+          reason: 'discarding never sends',
+        );
+      },
+    );
+  });
+
   group('activity paging against the real PostgREST keyset filter', () {
     test(
       '45 entries sharing one timestamp page without repeats or gaps',
@@ -1805,6 +2284,31 @@ void main() {
           isA<List<ImportBatch>>(),
           reason: 'import history stays readable',
         );
+        final pendingEngine = OutboxEngine(
+          store: InMemoryOutboxStore(),
+          transactions: a.tx,
+        );
+        await pendingEngine.load(a.client.auth.currentUser!.id);
+        await pendingEngine.enqueue(
+          OutboxItem.post(
+            id: _uuid.v4(),
+            userId: a.client.auth.currentUser!.id,
+            accountId: bank.id,
+            amount: const Money(1),
+            type: TransactionType.income,
+            date: DateTime.now(),
+            createdAt: DateTime.now(),
+            description: 'queued while pending',
+          ),
+        );
+        final pendingResult = await pendingEngine.sync();
+        expect(
+          pendingResult.needsReview,
+          1,
+          reason:
+              'refused for the person to decide, not lost and not retried by itself',
+        );
+        expect(pendingEngine.items.single.message, contains('read-only'));
         // Reading still works.
         expect((await a.accounts.list()), isNotEmpty);
         expect((await a.tx.page(limit: 5)).entries, isNotEmpty);

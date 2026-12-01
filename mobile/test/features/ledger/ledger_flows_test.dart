@@ -3,6 +3,7 @@ import 'package:finpilot/features/accounts/domain/account.dart';
 import 'package:finpilot/features/auth/domain/auth_repository.dart';
 import 'package:finpilot/features/dashboard/presentation/home_screen.dart';
 import 'package:finpilot/features/profile/domain/profile_repository.dart';
+import 'package:finpilot/features/outbox/presentation/outbox_providers.dart';
 import 'package:finpilot/features/transactions/domain/ledger.dart';
 import 'package:finpilot/features/transactions/presentation/transactions_providers.dart';
 import 'package:flutter/material.dart';
@@ -412,22 +413,39 @@ void main() {
     });
 
     testWidgets(
-      'retrying after a dropped connection reuses the same operation id, so nothing posts twice',
+      'a dropped connection saves the entry on the phone under the same operation id, and sending it later posts once',
       (tester) async {
         final f = await startWithBank(tester);
-        f.ledger.nextWriteFailure = const DataFailure(
-          DataFailureCode.network,
-          'Cannot reach FinPilot. Check your connection and try again.',
-        );
+        f.ledger.failWrites = true;
         await openAddTransaction(tester);
 
         await tester.enterText(field('Amount (RWF)'), '3,000');
         await tester.tap(find.widgetWithText(FilledButton, 'Save transaction'));
         await tester.pumpAndSettle();
-        expect(find.textContaining('Cannot reach FinPilot'), findsOneWidget);
-        expect(f.ledger.entryCount, 0);
 
-        await tester.tap(find.widgetWithText(FilledButton, 'Save transaction'));
+        expect(find.text(kSavedOfflineMessage), findsOneWidget);
+        expect(
+          find.text('Save transaction'),
+          findsNothing,
+          reason: 'the form closed',
+        );
+        expect(f.ledger.entryCount, 0);
+        expect(f.outboxStore.saved, hasLength(1));
+        expect(
+          f.outboxStore.saved.single.id,
+          f.ledger.postCalls.single.operationId,
+          reason:
+              'queued under the id of the attempt that may have reached the server',
+        );
+
+        // The connection returns and the queue is sent.
+        f.ledger.failWrites = false;
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(HomeScreen)),
+        );
+        await container
+            .read(outboxControllerProvider.notifier)
+            .syncDue(force: true);
         await tester.pumpAndSettle();
 
         expect(f.ledger.postCalls, hasLength(2));
@@ -436,6 +454,7 @@ void main() {
           f.ledger.postCalls[0].operationId,
         );
         expect(f.ledger.entryCount, 1);
+        expect(f.outboxStore.saved, isEmpty);
       },
     );
 
@@ -574,26 +593,39 @@ void main() {
       },
     );
 
-    testWidgets('a retried transfer reuses its operation id', (tester) async {
-      final f = await startWithTwo(tester);
-      f.ledger.nextWriteFailure = const DataFailure(
-        DataFailureCode.network,
-        'Cannot reach FinPilot. Check your connection and try again.',
-      );
-      await tester.tap(find.widgetWithText(OutlinedButton, 'Transfer'));
-      await tester.pumpAndSettle();
+    testWidgets(
+      'a transfer made offline is saved under its operation id and sent once later',
+      (tester) async {
+        final f = await startWithTwo(tester);
+        f.ledger.failWrites = true;
+        await tester.tap(find.widgetWithText(OutlinedButton, 'Transfer'));
+        await tester.pumpAndSettle();
 
-      await tester.enterText(field('Amount (RWF)'), '500');
-      await tester.tap(find.widgetWithText(FilledButton, 'Transfer'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, 'Transfer'));
-      await tester.pumpAndSettle();
+        await tester.enterText(field('Amount (RWF)'), '500');
+        await tester.tap(find.widgetWithText(FilledButton, 'Transfer'));
+        await tester.pumpAndSettle();
 
-      final calls = f.transactions.transferCalls;
-      expect(calls, hasLength(2));
-      expect(calls[1].operationId, calls[0].operationId);
-      expect(f.ledger.entryCount, 2); // exactly one out leg and one in leg
-    });
+        expect(find.text(kSavedOfflineMessage), findsOneWidget);
+        expect(
+          f.outboxStore.saved.single.id,
+          f.transactions.transferCalls.single.operationId,
+        );
+
+        f.ledger.failWrites = false;
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(HomeScreen)),
+        );
+        await container
+            .read(outboxControllerProvider.notifier)
+            .syncDue(force: true);
+        await tester.pumpAndSettle();
+
+        final calls = f.transactions.transferCalls;
+        expect(calls, hasLength(2));
+        expect(calls[1].operationId, calls[0].operationId);
+        expect(f.ledger.entryCount, 2); // exactly one out leg and one in leg
+      },
+    );
 
     testWidgets('with one account, transfer is unavailable and explained', (
       tester,

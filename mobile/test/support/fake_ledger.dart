@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -7,6 +8,8 @@ import 'package:finpilot/features/accounts/domain/accounts_repository.dart';
 import 'package:finpilot/features/imports/domain/csv_import.dart';
 import 'package:finpilot/features/imports/domain/import_models.dart';
 import 'package:finpilot/features/imports/presentation/import_providers.dart';
+import 'package:finpilot/features/outbox/domain/connectivity_monitor.dart';
+import 'package:finpilot/features/outbox/domain/outbox_store.dart';
 import 'package:finpilot/features/reconciliation/domain/reconciliation.dart';
 import 'package:finpilot/features/transactions/domain/ledger.dart';
 import 'package:finpilot/features/transactions/domain/transactions_repository.dart';
@@ -152,7 +155,16 @@ class FakeLedger {
             .fold(0, (s, e) => s + _effect(e));
   }
 
+  /// Every write fails as if the phone had no connection, until turned off again.
+  bool failWrites = false;
+
   void _guardWrite() {
+    if (failWrites) {
+      throw const DataFailure(
+        DataFailureCode.network,
+        'Cannot reach FinPilot. Check your connection and try again.',
+      );
+    }
     if (nextWriteFailure != null) {
       final failure = nextWriteFailure!;
       nextWriteFailure = null;
@@ -914,6 +926,23 @@ class FakeImportRepository implements ImportRepository {
   }
 }
 
+/// A connection the test can switch on and off.
+class FakeConnectivity implements ConnectivityMonitor {
+  bool online = true;
+  final _changes = StreamController<bool>.broadcast();
+
+  @override
+  Future<bool> isOnline() async => online;
+
+  @override
+  Stream<bool> get onlineChanges => _changes.stream;
+
+  void set(bool value) {
+    online = value;
+    _changes.add(value);
+  }
+}
+
 /// A ledger plus all repositories wired to it.
 class LedgerFixture {
   LedgerFixture() {
@@ -929,4 +958,6 @@ class LedgerFixture {
   late final FakeReconciliationRepository reconciliation;
   late final FakeImportRepository imports;
   final picker = FakeCsvFilePicker();
+  final connectivity = FakeConnectivity();
+  final outboxStore = InMemoryOutboxStore();
 }

@@ -103,4 +103,6 @@ Do items 1-4 of Section 2 first (commit, dev project, apply and verify migration
 - Phase 2 gaps closed (2026-12-01): atomic transfer reversal and profile backfill (migration 011), with app UI and tests.
 - Phase 3 started (2026-12-01): reconciliation screens (check balance: enter, review, confirm; history) with 18 + 19 Flutter tests and 9 integration tests; 166 Flutter unit/widget tests in total.
 - Phase 3: CSV import done (2026-12-01): migration 012 (`import_csv_batch`, dry run, dedup by bank id or fingerprint with occurrence counting, atomic, idempotent, import history), the parsing/mapping/review flow, 81 new Flutter tests and 13 integration tests; 247 Flutter unit/widget tests in total.
-- Next (Phase 3): offline queue. Then Phase 4 (budgets, bills, debts, goals).
+- Phase 3: offline queue done (2026-12-01): encrypted durable outbox, engine with backoff and failure classification, sync triggers, pending UI, sign-out guard; 81 Flutter tests for it, 10 integration tests against the real server (lost-reply repeats recorded once). 328 Flutter unit/widget tests and 73 integration tests in total. **Phase 3 is complete.**
+- Not verified anywhere: the Android build, the real keystore and connectivity plugin on a device, real file I/O on Android (tested on the host with an in-memory key), and GitHub CI.
+- Next: Phase 4 (budgets, recurring income and bills, debts, savings goals).

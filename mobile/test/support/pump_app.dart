@@ -2,6 +2,7 @@ import 'package:finpilot/app/app.dart';
 import 'package:finpilot/features/accounts/presentation/accounts_providers.dart';
 import 'package:finpilot/features/auth/presentation/auth_providers.dart';
 import 'package:finpilot/features/imports/presentation/import_providers.dart';
+import 'package:finpilot/features/outbox/presentation/outbox_providers.dart';
 import 'package:finpilot/features/profile/presentation/profile_providers.dart';
 import 'package:finpilot/features/reconciliation/presentation/reconciliation_providers.dart';
 import 'package:finpilot/features/transactions/presentation/transactions_providers.dart';
@@ -36,6 +37,10 @@ Future<void> pumpApp(
         ),
         importRepositoryProvider.overrideWithValue(fixture.imports),
         csvFilePickerProvider.overrideWithValue(fixture.picker),
+        outboxStoreProvider.overrideWithValue(fixture.outboxStore),
+        connectivityMonitorProvider.overrideWithValue(fixture.connectivity),
+        // Tests drive retries themselves; no timers or connection listeners running in the background.
+        outboxAutoSyncProvider.overrideWithValue(false),
       ],
       child: const FinPilotApp(),
     ),

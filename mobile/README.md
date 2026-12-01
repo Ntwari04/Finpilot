@@ -1,6 +1,6 @@
 # FinPilot mobile
 
-Flutter app (Android-first, iOS-compatible architecture). Phases 1 and 2 plus most of phase 3: sign-up, sign-in, password reset, onboarding, settings with sign-out and account deletion, accounts, transactions, transfers, reversals, balances, balance checks (reconciliation) and CSV statement import. The offline queue, budgets and the AI manager come later.
+Flutter app (Android-first, iOS-compatible architecture). Phases 1 to 3: sign-up, sign-in, password reset, onboarding, settings with sign-out and account deletion, accounts, transactions, transfers, reversals, balances, balance checks (reconciliation), CSV statement import and an offline queue. Budgets, bills, debts, goals and the AI manager come later.
 
 ## Run against a local Supabase
 
@@ -57,6 +57,7 @@ lib/
     transactions/ activity list (keyset paging), add transaction, transfer, reverse
     reconciliation/ check balance (enter, review, confirm), balance-check history
     imports/     CSV parsing and column mapping (pure, tested), import flow, import history
+    outbox/      offline queue: item model, engine (retry/backoff/classification), encrypted store, screens
     settings/    sign out, delete account, pending-deletion banner
 test/         unit, widget and whole-app flow tests against in-memory fakes
 ```
@@ -78,4 +79,12 @@ Screens depend on repository interfaces, never on Supabase directly; `main()` wi
 - **Amounts are never guessed.** Whole francs only; thousands separators (comma or space), minus sign, brackets, trailing minus and an RWF prefix are understood; `1,500.00` is accepted but real decimals are refused, and so are formats that mean different amounts in different countries (`1.000` could be one or one thousand), because a wrong guess would be a thousand-fold error. Dates are checked against the real calendar (no 31 February), the chosen day/month order, and the range 2000 to tomorrow.
 - **File limits:** UTF-8 text only (the app says how to re-save a spreadsheet as "CSV UTF-8"), 2 MB, 2,000 rows. Comma, semicolon and tab files are detected. A header row is optional.
 - **Import history** lists each file with how many rows were imported and how many were already there. Rows the app could not read are shown on the review and result screens but are not sent to the server, so they are not counted in the history.
-- **Not yet done**: category assignment during import, fee/interest/refund detection, offline queue, category management, localisation (strings are inline English) and password-reset deep-link handling.
+- **Offline queue.** Adding a transaction or making a transfer works without a connection: if the phone is offline (or the request fails or times out after 20 s) the entry is saved on the phone and sent automatically later. Reversals, imports, balance checks and creating accounts still need a connection, and say so.
+  - *Same id, so never twice.* The entry is saved under the operation id the form already used, so if the first request actually reached the server, sending it again later is recognised and recorded once. An entry is removed from the phone only after the server accepted it.
+  - *States.* **Waiting** (retries on its own: after 5 s, 10 s, 20 s ... doubling up to 15 minutes, at most 8 tries), **Sending**, **Could not be sent** (gave up after 8 tries; the person retries), **Needs your attention** (the server refused it: archived account, invalid details, read-only account ...; it is never retried by itself, never edited and never dropped; the person retries or deletes it). A refused entry does not block the ones after it. Sent entries disappear.
+  - *When it sends.* In order, one at a time, when the app opens, every 15 seconds while something is due, when the connection returns, and on "Send all now" / "Retry now". **It only syncs while the app is open**: there is no background service, so entries saved offline wait until the app is next opened.
+  - *What the person sees.* A banner (overview and accounts) says how many entries are waiting and that balances do not include them; the activity list shows them first under "Not sent yet"; a "Waiting to be sent" screen lists each one with what is happening and the actions. Balances always come from the server.
+  - *Storage.* One AES-256-GCM encrypted file in the app's private folder; the key lives in the platform keystore (not beside the file). Writes are atomic (temporary file, then replace) and serialised, always writing the latest state. A file that cannot be read (damaged, tampered with, key lost) is set aside as `outbox.corrupt.*` and the person is warned that entries may be lost; it is never silently treated as empty.
+  - *Whose entries.* Only the signed-in user's entries are ever shown or sent; another user's are deleted at load. Signing out with unsent entries asks first and, if confirmed, deletes them from the phone (they would otherwise be visible to the next person); with nothing waiting it signs out immediately. Android backup is off, so the file is not copied to the cloud.
+  - *While account deletion is pending* nothing can be sent (the server refuses; the entries become "needs your attention") but they can still be deleted.
+- **Not yet done**: category assignment during import, fee/interest/refund detection, offline queue, category management, background sync (the queue only syncs while the app is open), queueing for reversals/imports/account creation, localisation (strings are inline English) and password-reset deep-link handling.

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../accounts/presentation/accounts_providers.dart';
+import '../../outbox/presentation/outbox_providers.dart';
+import '../../outbox/presentation/pending_widgets.dart';
 import 'entry_sheet.dart';
 import 'entry_tile.dart';
 import 'transactions_providers.dart';
@@ -26,6 +28,26 @@ class ActivityList extends ConsumerWidget {
     final accounts = ref.watch(accountsProvider).asData?.value ?? const [];
     final names = {for (final a in accounts) a.id: a.name};
 
+    // Entries saved on the phone but not sent yet are shown first, clearly marked, with any header.
+    final outbox = ref.watch(outboxControllerProvider);
+    final pending = accountId == null
+        ? outbox.items
+        : outbox.forAccount(accountId!);
+    final Widget? lead = (header == null && pending.isEmpty)
+        ? null
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ?header,
+              if (pending.isNotEmpty)
+                PendingEntries(
+                  items: pending,
+                  names: names,
+                  accountId: accountId,
+                ),
+            ],
+          );
+
     Future<void> refresh() async {
       invalidateLedger(ref);
       try {
@@ -42,7 +64,7 @@ class ActivityList extends ConsumerWidget {
       error: (error, _) => ListView(
         padding: const EdgeInsets.all(24),
         children: [
-          ?header,
+          ?lead,
           const SizedBox(height: 24),
           const Text(
             'Activity could not be loaded.',
@@ -61,7 +83,7 @@ class ActivityList extends ConsumerWidget {
       data: (state) {
         final entries = state.entries;
         final extra =
-            (header == null ? 0 : 1) +
+            (lead == null ? 0 : 1) +
             (entries.isEmpty ? 1 : 0) +
             (state.hasMore ? 1 : 0);
 
@@ -71,8 +93,8 @@ class ActivityList extends ConsumerWidget {
             physics: const AlwaysScrollableScrollPhysics(),
             itemCount: entries.length + extra,
             itemBuilder: (context, i) {
-              if (header != null) {
-                if (i == 0) return header!;
+              if (lead != null) {
+                if (i == 0) return lead;
                 i -= 1;
               }
               if (entries.isEmpty) {

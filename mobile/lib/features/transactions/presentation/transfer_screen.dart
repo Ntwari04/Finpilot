@@ -10,6 +10,7 @@ import '../../../shared/widgets/entry_date.dart';
 import '../../accounts/domain/account.dart';
 import '../../accounts/presentation/accounts_providers.dart';
 import '../../auth/presentation/auth_scaffold.dart';
+import '../../outbox/presentation/outbox_providers.dart';
 import 'transactions_providers.dart';
 
 class TransferScreen extends ConsumerWidget {
@@ -96,17 +97,22 @@ class _TransferFormState extends ConsumerState<_TransferForm> {
       _error = null;
     });
     try {
-      await ref
-          .read(transactionsRepositoryProvider)
-          .transfer(
-            operationId: _operationId,
-            fromAccountId: _fromId,
-            toAccountId: _toId,
-            amount: Money.tryParse(_amount.text)!,
-            date: entryTimestamp(_day),
-            description: _description.text,
-          );
+      final messenger = ScaffoldMessenger.of(context);
+      final outcome = await saveOrQueueTransfer(
+        ref,
+        operationId: _operationId,
+        fromAccountId: _fromId,
+        toAccountId: _toId,
+        amount: Money.tryParse(_amount.text)!,
+        date: entryTimestamp(_day),
+        description: _description.text,
+      );
       invalidateLedger(ref);
+      if (outcome == SaveOutcome.queued) {
+        messenger.showSnackBar(
+          const SnackBar(content: Text(kSavedOfflineMessage)),
+        );
+      }
       if (mounted) context.pop();
     } on DataFailure catch (e) {
       if (!mounted) return;
