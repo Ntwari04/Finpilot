@@ -1,0 +1,3 @@
+tags:
+  integration:
+    description: Needs a running local Supabase stack (SUPABASE_URL / SUPABASE_ANON_KEY dart-defines).

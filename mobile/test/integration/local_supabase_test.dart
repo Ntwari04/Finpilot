@@ -1,0 +1,871 @@
+// Integration test: the real Supabase repositories against a running local Supabase stack.
+//
+// Skipped unless both values are supplied, so `flutter test` stays hermetic:
+//   flutter test test/integration --dart-define=SUPABASE_URL=http://127.0.0.1:54321 \
+//                                  --dart-define=SUPABASE_ANON_KEY=<publishable key>
+//
+// Each run signs up fresh users with unique emails; nothing is deleted afterwards (local database only).
+@Tags(['integration'])
+library;
+
+import 'package:finpilot/core/errors/data_failure.dart';
+import 'package:finpilot/features/accounts/data/supabase_accounts_repository.dart';
+import 'package:finpilot/features/accounts/domain/account.dart';
+import 'package:finpilot/features/auth/data/supabase_auth_repository.dart';
+import 'package:finpilot/features/auth/domain/auth_repository.dart';
+import 'package:finpilot/features/profile/data/supabase_profile_repository.dart';
+import 'package:finpilot/features/profile/domain/profile_repository.dart';
+import 'package:finpilot/features/transactions/data/supabase_transactions_repository.dart';
+import 'package:finpilot/features/transactions/domain/ledger.dart';
+import 'package:finpilot/shared/money/money.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
+
+const _url = String.fromEnvironment('SUPABASE_URL');
+const _key = String.fromEnvironment('SUPABASE_ANON_KEY');
+final _enabled = _url.isNotEmpty && _key.isNotEmpty;
+
+const _password = 'correct horse battery';
+const _uuid = Uuid();
+
+class _Session {
+  _Session(String label) {
+    email = 'it-$label-${DateTime.now().microsecondsSinceEpoch}@example.test';
+    client = SupabaseClient(
+      _url,
+      _key,
+      // The implicit flow needs no storage object; the app itself uses supabase_flutter, which provides one.
+      authOptions: const AuthClientOptions(
+        autoRefreshToken: false,
+        authFlowType: AuthFlowType.implicit,
+      ),
+    );
+    auth = SupabaseAuthRepository(client);
+    profile = SupabaseProfileRepository(client);
+    accounts = SupabaseAccountsRepository(client);
+    tx = SupabaseTransactionsRepository(client);
+  }
+
+  late final String email;
+  late final SupabaseClient client;
+  late final SupabaseAuthRepository auth;
+  late final SupabaseProfileRepository profile;
+  late final SupabaseAccountsRepository accounts;
+  late final SupabaseTransactionsRepository tx;
+
+  Future<Account> account(String name) async =>
+      (await accounts.list()).firstWhere((a) => a.name == name);
+}
+
+TypeMatcher<DataFailure> _failure(DataFailureCode code) =>
+    isA<DataFailure>().having((f) => f.code, 'code', code);
+
+Future<void> _post(
+  _Session s,
+  Account account,
+  int amount,
+  TransactionType type, {
+  String? note,
+  DateTime? date,
+  String? opId,
+  String? categoryId,
+}) => s.tx.post(
+  operationId: opId ?? _uuid.v4(),
+  accountId: account.id,
+  amount: Money(amount),
+  type: type,
+  date: date ?? DateTime.now(),
+  description: note,
+  categoryId: categoryId,
+);
+
+void main() {
+  if (!_enabled) {
+    test(
+      'local Supabase integration (skipped: pass SUPABASE_URL and SUPABASE_ANON_KEY)',
+      () {},
+      skip: 'SUPABASE_URL / SUPABASE_ANON_KEY not provided',
+    );
+    return;
+  }
+
+  final a = _Session('a');
+  final b = _Session('b');
+  late Account bank;
+  late Account cash;
+
+  group('auth and profile', () {
+    test(
+      'sign up starts a session and the profile trigger creates a profile',
+      () async {
+        final result = await a.auth.signUp(
+          email: a.email,
+          password: _password,
+          fullName: '  Integration User  ',
+        );
+        expect(result, SignUpResult.signedIn);
+        expect(a.auth.currentUser?.email, a.email);
+
+        final profile = await a.profile.fetch();
+        expect(profile, isNotNull);
+        expect(profile!.fullName, 'Integration User');
+        expect(profile.onboardingCompleted, isFalse);
+        expect(profile.isDeletionPending, isFalse);
+      },
+    );
+
+    test(
+      'a wrong password gives the safe message, a right one signs in again',
+      () async {
+        await a.auth.signOut();
+        expect(a.auth.currentUser, isNull);
+
+        await expectLater(
+          a.auth.signIn(email: a.email, password: 'not the password'),
+          throwsA(
+            isA<AuthFailure>()
+                .having(
+                  (f) => f.code,
+                  'code',
+                  AuthFailureCode.invalidCredentials,
+                )
+                .having(
+                  (f) => f.message,
+                  'message',
+                  'Email or password is incorrect.',
+                ),
+          ),
+        );
+
+        await a.auth.signIn(email: a.email, password: _password);
+        expect(a.auth.currentUser, isNotNull);
+      },
+    );
+
+    test(
+      'signing up an existing email looks like a normal sign-up (no account enumeration)',
+      () async {
+        final other = _Session('dup');
+        await other.auth.signUp(
+          email: other.email,
+          password: _password,
+          fullName: 'Dup',
+        );
+        await other.auth.signOut();
+        final again = _Session('dup2');
+        final result = await again.auth.signUp(
+          email: other.email,
+          password: _password,
+          fullName: 'Dup',
+        );
+        expect(
+          result,
+          isIn(SignUpResult.values),
+          reason: 'must not throw a "user exists" error',
+        );
+      },
+    );
+
+    test(
+      'password reset completes for known and unknown addresses alike',
+      () async {
+        await a.auth.sendPasswordReset(a.email);
+        await a.auth.sendPasswordReset(
+          'nobody-${DateTime.now().microsecondsSinceEpoch}@example.test',
+        );
+      },
+    );
+
+    test('completing onboarding is saved', () async {
+      await a.profile.completeOnboarding();
+      expect((await a.profile.fetch())!.onboardingCompleted, isTrue);
+    });
+  });
+
+  group('accounts', () {
+    test('creates accounts and reads back balances and types', () async {
+      await a.accounts.create(
+        name: '  Bank  ',
+        type: AccountType.bank,
+        provider: 'Bank of Kigali',
+        openingBalance: const Money(100000),
+      );
+      await a.accounts.create(
+        name: 'Cash',
+        type: AccountType.cash,
+        openingBalance: Money.zero,
+      );
+
+      bank = await a.account('Bank');
+      cash = await a.account('Cash');
+      expect(bank.type, AccountType.bank);
+      expect(bank.provider, 'Bank of Kigali');
+      expect(bank.balance, const Money(100000));
+      expect(bank.openingBalance, const Money(100000));
+      expect(bank.isOverdrawn, isFalse);
+      expect(cash.type, AccountType.cash);
+      expect(cash.provider, isNull);
+    });
+
+    test('a user cannot create an account for someone else', () async {
+      final other = _Session('x');
+      await other.auth.signUp(
+        email: other.email,
+        password: _password,
+        fullName: 'X',
+      );
+      final victim = a.client.auth.currentUser!.id;
+      await expectLater(
+        other.client.from('financial_accounts').insert({
+          'user_id': victim,
+          'name': 'Planted',
+          'account_type': 'cash',
+        }),
+        throwsA(isA<PostgrestException>()),
+      );
+    });
+
+    test('opening balance cannot be edited by a client', () async {
+      await expectLater(
+        a.client
+            .from('financial_accounts')
+            .update({'opening_balance': 999999})
+            .eq('id', bank.id),
+        throwsA(isA<PostgrestException>()),
+      );
+      expect((await a.account('Bank')).balance, const Money(100000));
+    });
+  });
+
+  group('posting', () {
+    test(
+      'income and expense move the balance and appear newest first with db-computed signs',
+      () async {
+        await _post(a, bank, 50000, TransactionType.income, note: 'Salary');
+        await _post(a, bank, 20000, TransactionType.expense, note: 'Rent');
+        bank = await a.account('Bank');
+        expect(bank.balance, const Money(130000));
+
+        final page = await a.tx.page(accountId: bank.id, limit: 30);
+        expect(page.hasMore, isFalse);
+        expect(page.entries.map((e) => e.description), ['Rent', 'Salary']);
+        expect(page.entries[0].signedAmount, const Money(-20000));
+        expect(page.entries[1].signedAmount, const Money(50000));
+        expect(page.entries[0].amount, const Money(20000));
+      },
+    );
+
+    test('fee, refund and interest have the right signs', () async {
+      await _post(a, bank, 300, TransactionType.fee, note: 'fee');
+      await _post(a, bank, 100, TransactionType.refund, note: 'refund');
+      await _post(a, bank, 50, TransactionType.interest, note: 'interest');
+      final byNote = {
+        for (final e in (await a.tx.page(
+          accountId: bank.id,
+          limit: 30,
+        )).entries)
+          e.description: e.signedAmount.amount,
+      };
+      expect(byNote['fee'], -300);
+      expect(byNote['refund'], 100);
+      expect(byNote['interest'], 50);
+      expect((await a.account('Bank')).balance, const Money(129850));
+    });
+
+    test(
+      'system categories are readable and the right kind is accepted',
+      () async {
+        final categories = await a.tx.categories();
+        expect(categories, isNotEmpty);
+        final expense = categories.firstWhere(
+          (c) => c.kind == CategoryKind.expense,
+        );
+        final income = categories.firstWhere(
+          (c) => c.kind == CategoryKind.income,
+        );
+
+        await _post(
+          a,
+          bank,
+          10,
+          TransactionType.expense,
+          note: 'cat ok',
+          categoryId: expense.id,
+        );
+        await expectLater(
+          _post(
+            a,
+            bank,
+            10,
+            TransactionType.expense,
+            note: 'cat wrong',
+            categoryId: income.id,
+          ),
+          throwsA(_failure(DataFailureCode.validation)),
+        );
+        final saved = (await a.tx.page(
+          accountId: bank.id,
+          limit: 5,
+        )).entries.firstWhere((e) => e.description == 'cat ok');
+        expect(saved.categoryId, expense.id);
+        await a.tx.reverse(
+          operationId: _uuid.v4(),
+          transactionId: saved.id,
+          reason: 'tidy up',
+        );
+      },
+    );
+
+    test('replaying the same operation id does not post twice', () async {
+      final op = _uuid.v4();
+      final date = DateTime.utc(2026, 11, 1, 9);
+      await _post(
+        a,
+        bank,
+        777,
+        TransactionType.income,
+        note: 'idem',
+        date: date,
+        opId: op,
+      );
+      await _post(
+        a,
+        bank,
+        777,
+        TransactionType.income,
+        note: 'idem',
+        date: date,
+        opId: op,
+      );
+      final matches = (await a.tx.page(
+        accountId: bank.id,
+        limit: 30,
+      )).entries.where((e) => e.description == 'idem');
+      expect(matches, hasLength(1));
+    });
+
+    test('the same operation id with different details is refused', () async {
+      final op = _uuid.v4();
+      final date = DateTime.utc(2026, 11, 1, 9);
+      await _post(
+        a,
+        bank,
+        5,
+        TransactionType.income,
+        note: 'first',
+        date: date,
+        opId: op,
+      );
+      await expectLater(
+        _post(
+          a,
+          bank,
+          6,
+          TransactionType.income,
+          note: 'first',
+          date: date,
+          opId: op,
+        ),
+        throwsA(_failure(DataFailureCode.idempotencyReused)),
+      );
+    });
+
+    test('invalid input is rejected with plain messages', () async {
+      await expectLater(
+        _post(a, bank, 0, TransactionType.income),
+        throwsA(_failure(DataFailureCode.validation)),
+      );
+      await expectLater(
+        _post(
+          a,
+          bank,
+          1,
+          TransactionType.income,
+          date: DateTime.now().add(const Duration(days: 10)),
+        ),
+        throwsA(
+          _failure(DataFailureCode.validation).having(
+            (f) => f.message,
+            'message',
+            contains('between the year 2000'),
+          ),
+        ),
+      );
+      await expectLater(
+        _post(a, bank, 1, TransactionType.income, note: 'x' * 501),
+        throwsA(_failure(DataFailureCode.validation)),
+      );
+    });
+  });
+
+  group('transfers and overdrafts', () {
+    test(
+      'a transfer writes both legs with their counterpart and moves both balances',
+      () async {
+        final before = (await a.account('Bank')).balance.amount;
+        await a.tx.transfer(
+          operationId: _uuid.v4(),
+          fromAccountId: bank.id,
+          toAccountId: cash.id,
+          amount: const Money(30000),
+          date: DateTime.now(),
+          description: 'to wallet',
+        );
+        expect((await a.account('Bank')).balance.amount, before - 30000);
+        expect((await a.account('Cash')).balance, const Money(30000));
+
+        final out = (await a.tx.page(
+          accountId: bank.id,
+          limit: 5,
+        )).entries.firstWhere((e) => e.type == TransactionType.transferOut);
+        final inn = (await a.tx.page(
+          accountId: cash.id,
+          limit: 5,
+        )).entries.firstWhere((e) => e.type == TransactionType.transferIn);
+        expect(out.counterpartAccountId, cash.id);
+        expect(inn.counterpartAccountId, bank.id);
+        expect(out.transferId, isNotNull);
+        expect(out.transferId, inn.transferId);
+        expect(out.signedAmount, const Money(-30000));
+        expect(inn.signedAmount, const Money(30000));
+      },
+    );
+
+    test('a retried transfer creates one pair only', () async {
+      final op = _uuid.v4();
+      final date = DateTime.utc(2026, 10, 1, 8);
+      for (var i = 0; i < 2; i++) {
+        await a.tx.transfer(
+          operationId: op,
+          fromAccountId: bank.id,
+          toAccountId: cash.id,
+          amount: const Money(1),
+          date: date,
+          description: 'retry',
+        );
+      }
+      final legs = (await a.tx.page(
+        accountId: cash.id,
+        limit: 30,
+      )).entries.where((e) => e.description == 'retry');
+      expect(legs, hasLength(1));
+    });
+
+    test('transferring to the same account is refused', () async {
+      await expectLater(
+        a.tx.transfer(
+          operationId: _uuid.v4(),
+          fromAccountId: bank.id,
+          toAccountId: bank.id,
+          amount: const Money(1),
+          date: DateTime.now(),
+        ),
+        throwsA(_failure(DataFailureCode.validation)),
+      );
+    });
+
+    test(
+      'an overdraft is allowed and flagged, and clears when funded',
+      () async {
+        await _post(a, cash, 50000, TransactionType.expense, note: 'big spend');
+        cash = await a.account('Cash');
+        expect(cash.isOverdrawn, isTrue);
+        expect(cash.balance.isNegative, isTrue);
+
+        await _post(a, cash, 100000, TransactionType.income, note: 'top up');
+        expect((await a.account('Cash')).isOverdrawn, isFalse);
+      },
+    );
+  });
+
+  group('reversals', () {
+    test(
+      'reversing restores the effect, keeps the original, and marks it reversed',
+      () async {
+        final before = (await a.account('Bank')).balance.amount;
+        await _post(a, bank, 4000, TransactionType.expense, note: 'phone case');
+        final original = (await a.tx.page(
+          accountId: bank.id,
+          limit: 5,
+        )).entries.firstWhere((e) => e.description == 'phone case');
+        expect(original.canReverse, isTrue);
+
+        await a.tx.reverse(
+          operationId: _uuid.v4(),
+          transactionId: original.id,
+          reason: 'wrong shop',
+        );
+        expect((await a.account('Bank')).balance.amount, before);
+
+        final entries = (await a.tx.page(
+          accountId: bank.id,
+          limit: 10,
+        )).entries;
+        final after = entries.firstWhere((e) => e.id == original.id);
+        expect(after.isReversed, isTrue);
+        expect(after.canReverse, isFalse);
+        final reversal = entries.firstWhere(
+          (e) => e.reversalOfId == original.id,
+        );
+        expect(reversal.type, TransactionType.reversal);
+        expect(reversal.signedAmount, const Money(4000));
+      },
+    );
+
+    test('reversing twice is refused', () async {
+      final target = (await a.tx.page(
+        accountId: bank.id,
+        limit: 10,
+      )).entries.firstWhere((e) => e.description == 'phone case');
+      await expectLater(
+        a.tx.reverse(
+          operationId: _uuid.v4(),
+          transactionId: target.id,
+          reason: 'again',
+        ),
+        throwsA(_failure(DataFailureCode.conflict)),
+      );
+    });
+
+    test(
+      'a transfer leg cannot be reversed and a reversal cannot be reversed',
+      () async {
+        final leg = (await a.tx.page(
+          accountId: bank.id,
+          limit: 30,
+        )).entries.firstWhere((e) => e.type == TransactionType.transferOut);
+        await expectLater(
+          a.tx.reverse(
+            operationId: _uuid.v4(),
+            transactionId: leg.id,
+            reason: 'try',
+          ),
+          throwsA(_failure(DataFailureCode.validation)),
+        );
+        final reversal = (await a.tx.page(
+          accountId: bank.id,
+          limit: 30,
+        )).entries.firstWhere((e) => e.type == TransactionType.reversal);
+        await expectLater(
+          a.tx.reverse(
+            operationId: _uuid.v4(),
+            transactionId: reversal.id,
+            reason: 'try',
+          ),
+          throwsA(_failure(DataFailureCode.validation)),
+        );
+      },
+    );
+
+    test('a reason is required', () async {
+      final any = (await a.tx.page(accountId: bank.id, limit: 1)).entries.first;
+      await expectLater(
+        a.tx.reverse(
+          operationId: _uuid.v4(),
+          transactionId: any.id,
+          reason: 'x',
+        ),
+        throwsA(_failure(DataFailureCode.validation)),
+      );
+    });
+  });
+
+  group('activity paging against the real PostgREST keyset filter', () {
+    test(
+      '45 entries sharing one timestamp page without repeats or gaps',
+      () async {
+        final paging = await a.accounts.create(
+          name: 'Paging',
+          type: AccountType.other,
+          openingBalance: Money.zero,
+        );
+        final account = (await a.accounts.list()).firstWhere(
+          (x) => x.id == paging,
+        );
+        final same = DateTime.utc(2026, 6, 15, 10);
+        for (var i = 0; i < 45; i++) {
+          await _post(
+            a,
+            account,
+            1 + i,
+            TransactionType.income,
+            note: 'same $i',
+            date: same,
+          );
+        }
+
+        final seen = <String>[];
+        LedgerCursor? cursor;
+        var pages = 0;
+        while (true) {
+          final page = await a.tx.page(
+            accountId: account.id,
+            after: cursor,
+            limit: 20,
+          );
+          seen.addAll(page.entries.map((e) => e.id));
+          pages++;
+          if (!page.hasMore) break;
+          cursor = page.nextCursor;
+          expect(pages, lessThan(10), reason: 'paging must terminate');
+        }
+        expect(pages, 3);
+        expect(seen, hasLength(45));
+        expect(seen.toSet(), hasLength(45), reason: 'no repeats');
+      },
+    );
+
+    test(
+      'entries on different timestamps come back newest first across pages',
+      () async {
+        final id = await a.accounts.create(
+          name: 'Ordered',
+          type: AccountType.other,
+          openingBalance: Money.zero,
+        );
+        final account = (await a.accounts.list()).firstWhere((x) => x.id == id);
+        for (var i = 0; i < 35; i++) {
+          await _post(
+            a,
+            account,
+            1 + i,
+            TransactionType.income,
+            note: 'n$i',
+            date: DateTime.utc(2026, 1, 1).add(Duration(hours: i)),
+          );
+        }
+        final first = await a.tx.page(accountId: account.id, limit: 30);
+        expect(first.hasMore, isTrue);
+        final second = await a.tx.page(
+          accountId: account.id,
+          after: first.nextCursor,
+          limit: 30,
+        );
+        expect(second.hasMore, isFalse);
+        final all = [
+          ...first.entries,
+          ...second.entries,
+        ].map((e) => e.description).toList();
+        expect(all, [for (var i = 34; i >= 0; i--) 'n$i']);
+      },
+    );
+
+    test('the all-accounts list also pages', () async {
+      final first = await a.tx.page(limit: 10);
+      expect(first.entries, hasLength(10));
+      expect(first.hasMore, isTrue);
+      final second = await a.tx.page(after: first.nextCursor, limit: 10);
+      expect(
+        second.entries
+            .map((e) => e.id)
+            .toSet()
+            .intersection(first.entries.map((e) => e.id).toSet()),
+        isEmpty,
+      );
+    });
+  });
+
+  group('isolation between users', () {
+    test('user B sees none of user A data', () async {
+      expect(
+        await b.auth.signUp(email: b.email, password: _password, fullName: 'B'),
+        SignUpResult.signedIn,
+      );
+      expect(await b.accounts.list(), isEmpty);
+      expect((await b.tx.page(limit: 30)).entries, isEmpty);
+    });
+
+    test(
+      'user B cannot post to, transfer from, or reverse in user A accounts',
+      () async {
+        await expectLater(
+          _post(b, bank, 5, TransactionType.income),
+          throwsA(_failure(DataFailureCode.notFound)),
+        );
+        final bCash = await b.accounts.create(
+          name: 'B cash',
+          type: AccountType.cash,
+          openingBalance: Money.zero,
+        );
+        await expectLater(
+          b.tx.transfer(
+            operationId: _uuid.v4(),
+            fromAccountId: bank.id,
+            toAccountId: bCash,
+            amount: const Money(1),
+            date: DateTime.now(),
+          ),
+          throwsA(_failure(DataFailureCode.notFound)),
+        );
+        final aEntry = (await a.tx.page(
+          accountId: bank.id,
+          limit: 1,
+        )).entries.first;
+        await expectLater(
+          b.tx.reverse(
+            operationId: _uuid.v4(),
+            transactionId: aEntry.id,
+            reason: 'not mine',
+          ),
+          throwsA(_failure(DataFailureCode.notFound)),
+        );
+      },
+    );
+
+    test('operation ids are per user', () async {
+      final bAccount = (await b.accounts.list()).first;
+      final op = _uuid.v4();
+      final date = DateTime.utc(2026, 5, 5, 5);
+      await _post(
+        a,
+        bank,
+        11,
+        TransactionType.income,
+        note: 'shared op',
+        date: date,
+        opId: op,
+      );
+      await _post(
+        b,
+        bAccount,
+        11,
+        TransactionType.income,
+        note: 'shared op',
+        date: date,
+        opId: op,
+      );
+      expect(
+        (await b.tx.page(
+          accountId: bAccount.id,
+          limit: 10,
+        )).entries.where((e) => e.description == 'shared op'),
+        hasLength(1),
+      );
+    });
+  });
+
+  group('archiving', () {
+    test(
+      'an archived account disappears from the list and refuses new entries',
+      () async {
+        final id = await a.accounts.create(
+          name: 'Old',
+          type: AccountType.other,
+          openingBalance: const Money(5),
+        );
+        final old = (await a.accounts.list()).firstWhere((x) => x.id == id);
+        await a.accounts.archive(id);
+        expect((await a.accounts.list()).any((x) => x.id == id), isFalse);
+        await expectLater(
+          _post(a, old, 1, TransactionType.income),
+          throwsA(_failure(DataFailureCode.conflict)),
+        );
+      },
+    );
+  });
+
+  group('account deletion lifecycle', () {
+    test(
+      'request schedules about 30 days out and the account becomes read-only',
+      () async {
+        final scheduled = await a.profile.requestDeletion();
+        final days = scheduled.difference(DateTime.now()).inHours / 24;
+        expect(days, inInclusiveRange(29.9, 30.1));
+        expect((await a.profile.fetch())!.isDeletionPending, isTrue);
+        expect(
+          await a.profile.requestDeletion(),
+          scheduled,
+          reason: 'idempotent',
+        );
+
+        await expectLater(
+          _post(a, bank, 1, TransactionType.income),
+          throwsA(_failure(DataFailureCode.readOnly)),
+        );
+        await expectLater(
+          a.tx.transfer(
+            operationId: _uuid.v4(),
+            fromAccountId: bank.id,
+            toAccountId: cash.id,
+            amount: const Money(1),
+            date: DateTime.now(),
+          ),
+          throwsA(_failure(DataFailureCode.readOnly)),
+        );
+        await expectLater(
+          a.accounts.create(
+            name: 'Blocked',
+            type: AccountType.other,
+            openingBalance: Money.zero,
+          ),
+          throwsA(_failure(DataFailureCode.readOnly)),
+        );
+        // A reversible entry (not a reversal, transfer leg or already-reversed one), so the
+        // read-only rule is what refuses it.
+        final any = (await a.tx.page(
+          accountId: bank.id,
+          limit: 50,
+        )).entries.firstWhere((e) => e.canReverse);
+        await expectLater(
+          a.tx.reverse(
+            operationId: _uuid.v4(),
+            transactionId: any.id,
+            reason: 'blocked',
+          ),
+          throwsA(_failure(DataFailureCode.readOnly)),
+        );
+        // Reading still works.
+        expect((await a.accounts.list()), isNotEmpty);
+        expect((await a.tx.page(limit: 5)).entries, isNotEmpty);
+      },
+    );
+
+    test('cancelling restores normal use', () async {
+      await a.profile.cancelDeletion();
+      expect((await a.profile.fetch())!.isDeletionPending, isFalse);
+      await _post(a, bank, 1, TransactionType.income, note: 'back to normal');
+    });
+
+    test('cancelling with nothing pending reports it plainly', () async {
+      await expectLater(
+        a.profile.cancelDeletion(),
+        throwsA(isA<ProfileFailure>()),
+      );
+    });
+
+    test('a client cannot run the purge', () async {
+      await expectLater(
+        a.client.rpc('purge_deleted_accounts'),
+        throwsA(isA<PostgrestException>()),
+      );
+    });
+  });
+
+  group('ledger consistency', () {
+    test(
+      'every account balance equals opening balance plus the sum of its entries signed amounts',
+      () async {
+        for (final account in await a.accounts.list()) {
+          var sum = 0;
+          LedgerCursor? cursor;
+          while (true) {
+            final page = await a.tx.page(
+              accountId: account.id,
+              after: cursor,
+              limit: 25,
+            );
+            sum += page.entries.fold(0, (s, e) => s + e.signedAmount.amount);
+            if (!page.hasMore) break;
+            cursor = page.nextCursor;
+          }
+          expect(
+            account.openingBalance.amount + sum,
+            account.balance.amount,
+            reason: account.name,
+          );
+        }
+      },
+    );
+  });
+}

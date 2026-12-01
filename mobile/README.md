@@ -24,6 +24,17 @@ Local email confirmation is off (`supabase/config.toml`), so sign-up signs you s
 
 ## Checks
 
+Unit and widget tests use in-memory fakes and need nothing running. The integration tests drive the real Supabase repositories against a running local stack and skip themselves unless given its address:
+
+```powershell
+npx supabase@latest start
+npx supabase@latest status -o env   # note API_URL and PUBLISHABLE_KEY
+flutter test test/integration --dart-define=SUPABASE_URL=<API_URL> --dart-define=SUPABASE_ANON_KEY=<PUBLISHABLE_KEY>
+```
+
+They sign up fresh users each run (unique emails) and leave them in the local database.
+
+
 ```powershell
 dart format --output=none --set-exit-if-changed lib test
 flutter analyze --fatal-infos

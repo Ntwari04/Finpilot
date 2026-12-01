@@ -43,3 +43,35 @@ jobs:
           if grep -rIE "service_role|sb_secret_" mobile/lib mobile/android/app/src mobile/pubspec.yaml; then
             echo "A privileged Supabase key reference was found in the app."; exit 1
           fi
+
+  # The real Supabase repositories against a real local stack: column names, RPC parameters, RLS,
+  # the paging filter and the deletion lifecycle, none of which the in-memory fakes can prove.
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Start local Supabase (applies all migrations)
+        run: supabase start
+
+      - name: Integration tests
+        working-directory: mobile
+        run: |
+          eval "$(supabase status -o env | grep -E '^(API_URL|PUBLISHABLE_KEY|ANON_KEY)=')"
+          flutter pub get
+          flutter test test/integration             --dart-define=SUPABASE_URL="$API_URL"             --dart-define=SUPABASE_ANON_KEY="${PUBLISHABLE_KEY:-$ANON_KEY}"
+
+      - name: Stop
+        if: always()
+        run: supabase stop --no-backup
+
