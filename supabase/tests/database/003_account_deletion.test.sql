@@ -83,7 +83,7 @@ select throws_like($$select public.purge_deleted_accounts()$$, '%permission deni
 -- Purge (server side) -------------------------------------------------------------------
 reset role;
 select is(public.purge_deleted_accounts(), 0::integer, 'nothing is purged inside the grace period');
-select is((select count(*) from auth.users), 2::bigint, 'both users still exist');
+select is((select count(*) from auth.users where id in ('aaaaaaaa-0000-0000-0000-000000000001'::uuid, 'bbbbbbbb-0000-0000-0000-000000000002'::uuid)), 2::bigint, 'both users still exist');
 
 -- Cancel after the window has closed is rejected
 update public.profiles

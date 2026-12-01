@@ -64,6 +64,14 @@ select is(public.get_account_balance('a1000000-0000-0000-0000-000000000001'), 12
 select lives_ok($$select public.reconcile_account('50000000-0000-0000-0000-000000000004','a1000000-0000-0000-0000-000000000001',126000,'provider_api',null,126000)$$, 'an automatic source may also confirm an expected balance');
 select throws_like($$select public.reconcile_account('50000000-0000-0000-0000-000000000005','a1000000-0000-0000-0000-000000000001',126500,'provider_api',null,99)$$, '%BALANCE_CHANGED%', 'a wrong expected balance is refused for automatic sources too');
 
+-- Overdrawn accounts: the observed balance may be negative -------------------------------------------------
+select is((select difference from public.preview_reconciliation('a1000000-0000-0000-0000-000000000001', -500, 'user_verified')), -126500::bigint, 'preview accepts a negative observed balance');
+select is((select adjustment_direction from public.preview_reconciliation('a1000000-0000-0000-0000-000000000001', -500, 'user_verified')), -1::smallint, 'and points downward');
+select lives_ok($$select public.reconcile_account('50000000-0000-0000-0000-000000000007','a1000000-0000-0000-0000-000000000001',-500,'user_verified',null,126000)$$, 'confirming a negative observed balance works');
+select is(public.get_account_balance('a1000000-0000-0000-0000-000000000001'), -500::bigint, 'the balance becomes negative');
+select is((select is_overdrawn from public.account_balances where account_id = 'a1000000-0000-0000-0000-000000000001'), true, 'and the account is flagged overdrawn');
+select is((select signed_amount from public.ledger_entries where transaction_type = 'reconciliation_adjustment' and amount = 126500), -126500::bigint, 'the adjustment entry carries the negative sign');
+
 -- Isolation and access -------------------------------------------------------------------------------
 select set_config('request.jwt.claim.sub', 'bbbbbbbb-0000-0000-0000-000000000002', true);
 select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002"}', true);

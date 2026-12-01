@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import '../features/accounts/presentation/account_detail_screen.dart';
 import '../features/accounts/presentation/add_account_screen.dart';
 import '../features/auth/presentation/auth_providers.dart';
+import '../features/reconciliation/presentation/reconcile_screen.dart';
+import '../features/reconciliation/presentation/reconciliation_history_screen.dart';
 import '../features/auth/presentation/forgot_password_screen.dart';
 import '../features/auth/presentation/login_screen.dart';
 import '../features/auth/presentation/register_screen.dart';
@@ -68,6 +70,16 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: Routes.accountDetailPattern,
         builder: (_, state) =>
             AccountDetailScreen(accountId: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: Routes.reconcilePattern,
+        builder: (_, state) =>
+            ReconcileScreen(accountId: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: Routes.reconciliationsPattern,
+        builder: (_, state) =>
+            ReconciliationHistoryScreen(accountId: state.pathParameters['id']!),
       ),
       GoRoute(
         path: Routes.transactionNewPath,

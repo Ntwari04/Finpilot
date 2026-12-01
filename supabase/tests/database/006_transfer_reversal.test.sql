@@ -101,16 +101,16 @@ select public.cancel_account_deletion();
 
 -- Profile backfill ------------------------------------------------------------------------------------------------------
 reset role;
-select is((select count(*) from public.profiles), 2::bigint, 'both users have profiles from the trigger');
+select is((select count(*) from public.profiles where id in ('aaaaaaaa-0000-0000-0000-000000000001'::uuid, 'bbbbbbbb-0000-0000-0000-000000000002'::uuid)), 2::bigint, 'both users have profiles from the trigger');
 delete from public.profiles where id = 'bbbbbbbb-0000-0000-0000-000000000002';
 update auth.users set raw_user_meta_data = '{"full_name":"Bea Backfilled"}' where id = 'bbbbbbbb-0000-0000-0000-000000000002';
-select is((select count(*) from public.profiles), 1::bigint, 'a profile is missing');
+select is((select count(*) from public.profiles where id in ('aaaaaaaa-0000-0000-0000-000000000001'::uuid, 'bbbbbbbb-0000-0000-0000-000000000002'::uuid)), 1::bigint, 'a profile is missing');
 select is(public.backfill_profiles(), 1::integer, 'the backfill creates exactly the missing profile');
 select is((select full_name from public.profiles where id = 'bbbbbbbb-0000-0000-0000-000000000002'), 'Bea Backfilled', 'using the name from the sign-up metadata');
 select is((select currency from public.profiles where id = 'bbbbbbbb-0000-0000-0000-000000000002'), 'RWF', 'with the default currency');
 select is((select onboarding_completed from public.profiles where id = 'bbbbbbbb-0000-0000-0000-000000000002'), false, 'and onboarding not yet done');
 select is(public.backfill_profiles(), 0::integer, 'running it again changes nothing');
-select is((select count(*) from public.profiles), 2::bigint, 'still one profile per user');
+select is((select count(*) from public.profiles where id in ('aaaaaaaa-0000-0000-0000-000000000001'::uuid, 'bbbbbbbb-0000-0000-0000-000000000002'::uuid)), 2::bigint, 'still one profile per user');
 
 set local role authenticated;
 select throws_like($$select public.backfill_profiles()$$, '%permission denied for function%', 'clients cannot run the backfill');

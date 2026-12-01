@@ -132,7 +132,7 @@ preview_reconciliation(               -- read-only
 
 | What | How |
 |---|---|
-| pgTAP tests (`supabase/tests/database/*.test.sql`: 289 assertions covering ledger maths, idempotency, reconciliation, RLS, grants, append-only, cross-user isolation, overdraft flag, account deletion, reconciliation preview, ledger_entries view, transfer reversal, profile backfill) | `supabase test db` (CI does this) |
+| pgTAP tests (`supabase/tests/database/*.test.sql`: 295 assertions covering ledger maths, idempotency, reconciliation, RLS, grants, append-only, cross-user isolation, overdraft flag, account deletion, reconciliation preview, ledger_entries view, transfer reversal, profile backfill) | `supabase test db` (CI does this) |
 | Concurrency checks (`supabase/tests/concurrency.sh`: parallel replays, transfers, posting vs reconciliation) | `DATABASE_URL=... bash supabase/tests/concurrency.sh` |
 | Inspection queries (not a test) | `scripts/verification.sql`, run manually in Studio or psql |
 | Quick local loop without the Supabase CLI | `bash scripts/run-db-tests.sh` (Docker only; uses a tiny pgTAP-compatible shim and an auth stub, so CI remains the authority) |
@@ -174,3 +174,7 @@ The view is read-only for clients (it joins several tables, so it is not updatab
 ## Profile backfill
 
 `backfill_profiles()` (service role only) creates a profile for any auth user without one, using the sign-up name. It ran once when migration 011 was applied and is safe to re-run.
+
+## Tests must not depend on an empty database
+
+The pgTAP files count rows only for their own test users (by id), never whole tables. A long-lived local database accumulates users from integration runs, and a test that counted all profiles or users would then fail for reasons unrelated to the code. Keep that rule when adding tests.

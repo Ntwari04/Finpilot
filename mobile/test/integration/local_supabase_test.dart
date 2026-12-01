@@ -15,6 +15,8 @@ import 'package:finpilot/features/auth/data/supabase_auth_repository.dart';
 import 'package:finpilot/features/auth/domain/auth_repository.dart';
 import 'package:finpilot/features/profile/data/supabase_profile_repository.dart';
 import 'package:finpilot/features/profile/domain/profile_repository.dart';
+import 'package:finpilot/features/reconciliation/data/supabase_reconciliation_repository.dart';
+import 'package:finpilot/features/reconciliation/domain/reconciliation.dart';
 import 'package:finpilot/features/transactions/data/supabase_transactions_repository.dart';
 import 'package:finpilot/features/transactions/domain/ledger.dart';
 import 'package:finpilot/shared/money/money.dart';
@@ -45,6 +47,7 @@ class _Session {
     profile = SupabaseProfileRepository(client);
     accounts = SupabaseAccountsRepository(client);
     tx = SupabaseTransactionsRepository(client);
+    recon = SupabaseReconciliationRepository(client);
   }
 
   late final String email;
@@ -53,6 +56,7 @@ class _Session {
   late final SupabaseProfileRepository profile;
   late final SupabaseAccountsRepository accounts;
   late final SupabaseTransactionsRepository tx;
+  late final SupabaseReconciliationRepository recon;
 
   Future<Account> account(String name) async =>
       (await accounts.list()).firstWhere((a) => a.name == name);
@@ -790,6 +794,250 @@ void main() {
     );
   });
 
+  group('balance checks (reconciliation) against the real database', () {
+    late Account acct;
+    final confirmOp = _uuid.v4();
+
+    test('a preview reports the difference and writes nothing', () async {
+      final id = await a.accounts.create(
+        name: 'Recon',
+        type: AccountType.bank,
+        openingBalance: const Money(100000),
+      );
+      acct = await a.account('Recon');
+      final entriesBefore = (await a.tx.page(
+        accountId: acct.id,
+        limit: 50,
+      )).entries.length;
+
+      final preview = await a.recon.preview(
+        accountId: id,
+        observed: const Money(125000),
+      );
+
+      expect(preview.calculated, const Money(100000));
+      expect(preview.observed, const Money(125000));
+      expect(preview.difference, const Money(25000));
+      expect(preview.willAdjust, isTrue);
+      expect(
+        (await a.tx.page(accountId: id, limit: 50)).entries,
+        hasLength(entriesBefore),
+      );
+      expect(
+        await a.recon.history(id),
+        isEmpty,
+        reason: 'a preview records no check',
+      );
+      expect((await a.account('Recon')).balance, const Money(100000));
+    });
+
+    test(
+      'confirming against the previewed balance books exactly one adjustment',
+      () async {
+        final preview = await a.recon.preview(
+          accountId: acct.id,
+          observed: const Money(125000),
+        );
+        await a.recon.confirm(
+          operationId: confirmOp,
+          accountId: acct.id,
+          observed: const Money(125000),
+          expectedCalculated: preview.calculated,
+          reference: '  Bank app, 1 Dec  ',
+        );
+
+        expect((await a.account('Recon')).balance, const Money(125000));
+        final adjustment = (await a.tx.page(accountId: acct.id, limit: 10))
+            .entries
+            .firstWhere(
+              (e) => e.type == TransactionType.reconciliationAdjustment,
+            );
+        expect(adjustment.signedAmount, const Money(25000));
+        expect(adjustment.amount, const Money(25000));
+
+        final runs = await a.recon.history(acct.id);
+        expect(runs, hasLength(1));
+        expect(runs.single.status, ReconciliationStatus.adjusted);
+        expect(runs.single.calculated, const Money(100000));
+        expect(runs.single.observed, const Money(125000));
+        expect(runs.single.difference, const Money(25000));
+        expect(
+          runs.single.sourceReference,
+          'Bank app, 1 Dec',
+          reason: 'trimmed',
+        );
+        expect(runs.single.sourceLabel, 'Checked by you');
+      },
+    );
+
+    test(
+      'repeating the same confirmation returns the original and writes nothing more',
+      () async {
+        await a.recon.confirm(
+          operationId: confirmOp,
+          accountId: acct.id,
+          observed: const Money(125000),
+          expectedCalculated: const Money(100000),
+          reference: '  Bank app, 1 Dec  ',
+        );
+        expect(await a.recon.history(acct.id), hasLength(1));
+        expect(
+          (await a.tx.page(accountId: acct.id, limit: 20)).entries.where(
+            (e) => e.type == TransactionType.reconciliationAdjustment,
+          ),
+          hasLength(1),
+        );
+        expect((await a.account('Recon')).balance, const Money(125000));
+      },
+    );
+
+    test('the same operation id with different details is refused', () async {
+      await expectLater(
+        a.recon.confirm(
+          operationId: confirmOp,
+          accountId: acct.id,
+          observed: const Money(1),
+          expectedCalculated: const Money(100000),
+        ),
+        throwsA(_failure(DataFailureCode.idempotencyReused)),
+      );
+    });
+
+    test(
+      'a stale preview is refused with balanceChanged and books nothing',
+      () async {
+        final preview = await a.recon.preview(
+          accountId: acct.id,
+          observed: const Money(130000),
+        );
+        // The ledger moves after the person saw the comparison.
+        await _post(a, acct, 1000, TransactionType.expense, note: 'sneaked in');
+        final runsBefore = (await a.recon.history(acct.id)).length;
+
+        await expectLater(
+          a.recon.confirm(
+            operationId: _uuid.v4(),
+            accountId: acct.id,
+            observed: const Money(130000),
+            expectedCalculated: preview.calculated,
+          ),
+          throwsA(_failure(DataFailureCode.balanceChanged)),
+        );
+        expect(await a.recon.history(acct.id), hasLength(runsBefore));
+        expect((await a.account('Recon')).balance, const Money(124000));
+
+        // A fresh preview shows the new difference, and confirming against it works.
+        final fresh = await a.recon.preview(
+          accountId: acct.id,
+          observed: const Money(130000),
+        );
+        expect(fresh.calculated, const Money(124000));
+        expect(fresh.difference, const Money(6000));
+        await a.recon.confirm(
+          operationId: _uuid.v4(),
+          accountId: acct.id,
+          observed: const Money(130000),
+          expectedCalculated: fresh.calculated,
+        );
+        expect((await a.account('Recon')).balance, const Money(130000));
+      },
+    );
+
+    test(
+      'a matching balance records a check without adding an adjustment',
+      () async {
+        final adjustmentsBefore =
+            (await a.tx.page(accountId: acct.id, limit: 50)).entries
+                .where(
+                  (e) => e.type == TransactionType.reconciliationAdjustment,
+                )
+                .length;
+        final preview = await a.recon.preview(
+          accountId: acct.id,
+          observed: const Money(130000),
+        );
+        expect(preview.willAdjust, isFalse);
+        await a.recon.confirm(
+          operationId: _uuid.v4(),
+          accountId: acct.id,
+          observed: const Money(130000),
+          expectedCalculated: preview.calculated,
+        );
+
+        expect(
+          (await a.tx.page(accountId: acct.id, limit: 50)).entries.where(
+            (e) => e.type == TransactionType.reconciliationAdjustment,
+          ),
+          hasLength(adjustmentsBefore),
+        );
+        expect(
+          (await a.recon.history(acct.id)).first.status,
+          ReconciliationStatus.reconciled,
+        );
+      },
+    );
+
+    test(
+      'an overdrawn account can be reconciled to a negative balance',
+      () async {
+        final preview = await a.recon.preview(
+          accountId: acct.id,
+          observed: const Money(-2500),
+        );
+        expect(preview.difference, const Money(-132500));
+        await a.recon.confirm(
+          operationId: _uuid.v4(),
+          accountId: acct.id,
+          observed: const Money(-2500),
+          expectedCalculated: preview.calculated,
+        );
+        final after = await a.account('Recon');
+        expect(after.balance, const Money(-2500));
+        expect(after.isOverdrawn, isTrue);
+      },
+    );
+
+    test('history is newest first', () async {
+      final runs = await a.recon.history(acct.id);
+      expect(runs.length, greaterThanOrEqualTo(4));
+      for (var i = 1; i < runs.length; i++) {
+        expect(
+          runs[i - 1].createdAt.isBefore(runs[i].createdAt),
+          isFalse,
+          reason: 'run $i is not newer than run ${i - 1}',
+        );
+      }
+      expect(runs.first.observed, const Money(-2500));
+    });
+
+    test(
+      'another user cannot preview, confirm or read the history of this account',
+      () async {
+        if (b.auth.currentUser == null) {
+          await b.auth.signUp(
+            email: b.email,
+            password: _password,
+            fullName: 'B',
+          );
+        }
+        await expectLater(
+          b.recon.preview(accountId: acct.id, observed: const Money(1)),
+          throwsA(_failure(DataFailureCode.notFound)),
+        );
+        await expectLater(
+          b.recon.confirm(
+            operationId: _uuid.v4(),
+            accountId: acct.id,
+            observed: const Money(1),
+            expectedCalculated: const Money(0),
+          ),
+          throwsA(_failure(DataFailureCode.notFound)),
+        );
+        expect(await b.recon.history(acct.id), isEmpty);
+      },
+    );
+  });
+
   group('activity paging against the real PostgREST keyset filter', () {
     test(
       '45 entries sharing one timestamp page without repeats or gaps',
@@ -1051,6 +1299,23 @@ void main() {
             reason: 'blocked',
           ),
           throwsA(_failure(DataFailureCode.readOnly)),
+        );
+        await expectLater(
+          a.recon.confirm(
+            operationId: _uuid.v4(),
+            accountId: bank.id,
+            observed: const Money(1),
+            expectedCalculated: (await a.recon.preview(
+              accountId: bank.id,
+              observed: const Money(1),
+            )).calculated,
+          ),
+          throwsA(_failure(DataFailureCode.readOnly)),
+        );
+        expect(
+          await a.recon.history(bank.id),
+          isA<List<ReconciliationRun>>(),
+          reason: 'history stays readable',
         );
         // Reading still works.
         expect((await a.accounts.list()), isNotEmpty);

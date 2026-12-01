@@ -39,6 +39,28 @@ class Money implements Comparable<Money> {
     return Money(int.parse(text));
   }
 
+  /// Like [tryParse] but also accepts a leading minus sign, for balances that can be overdrawn. The minus may
+  /// come before or after an optional `RWF` prefix. Returns null for anything that is not a whole amount.
+  static Money? tryParseSigned(String input) {
+    var text = input.trim().toUpperCase();
+    var negative = false;
+    if (text.startsWith('-')) {
+      negative = true;
+      text = text.substring(1).trim();
+    }
+    if (text.startsWith(currencyCode)) {
+      text = text.substring(currencyCode.length).trim();
+    }
+    if (text.startsWith('-')) {
+      if (negative) return null; // a second minus sign
+      negative = true;
+      text = text.substring(1);
+    }
+    final magnitude = tryParse(text);
+    if (magnitude == null) return null;
+    return negative ? Money(-magnitude.amount) : magnitude;
+  }
+
   @override
   int compareTo(Money other) => amount.compareTo(other.amount);
 

@@ -96,9 +96,10 @@ Do items 1-4 of Section 2 first (commit, dev project, apply and verify migration
 
 
 ## Status (2026-11-30)
-- Backend verified on the real local Supabase stack: migrations 001-011 apply cleanly on a fresh start, and real pgTAP passes 6 files / 289 tests.
-- The real Supabase repositories were tested against that stack: 41 integration tests pass (sign-up, accounts, posting, idempotent retries, transfers, overdraft flag, reversals, keyset paging with 45 identical timestamps, deletion lifecycle, cross-user isolation, balance = opening + sum of signed amounts).
+- Backend verified on the real local Supabase stack: migrations 001-011 apply cleanly on a fresh start, and real pgTAP passes 6 files / 295 tests.
+- The real Supabase repositories were tested against that stack: 50 integration tests pass (sign-up, accounts, posting, idempotent retries, transfers, overdraft flag, reversals, keyset paging with 45 identical timestamps, deletion lifecycle, cross-user isolation, balance = opening + sum of signed amounts).
 - Phase 1 (app shell, auth, onboarding, settings, deletion) and Phase 2 app features (accounts, activity, add transaction, transfer, reverse, balances) built, with 126 Flutter tests passing.
 - Not verified: the Android build and a real sign-in on a device or emulator; GitHub CI has never run.
 - Phase 2 gaps closed (2026-12-01): atomic transfer reversal and profile backfill (migration 011), with app UI and tests.
-- Next (Phase 3): reconciliation screens (backend preview/confirm exists), CSV import, offline queue.
+- Phase 3 started (2026-12-01): reconciliation screens (check balance: enter, review, confirm; history) with 18 + 19 Flutter tests and 9 integration tests; 166 Flutter unit/widget tests in total.
+- Next (Phase 3): CSV import (needs a server-only path for csv-source postings), offline queue.

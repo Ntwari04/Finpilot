@@ -7,6 +7,7 @@ enum DataFailureCode {
   network,
   readOnly,
   idempotencyReused,
+  balanceChanged,
   notFound,
   validation,
   conflict,
@@ -77,6 +78,22 @@ const _known = <String, DataFailure>{
   'DUPLICATE_SOURCE_REFERENCE': DataFailure(
     DataFailureCode.conflict,
     'That reference has already been used.',
+  ),
+  'BALANCE_CHANGED': DataFailure(
+    DataFailureCode.balanceChanged,
+    'Your account changed while you were checking. Review the new comparison.',
+  ),
+  'EXPECTED_BALANCE_REQUIRED': DataFailure(
+    DataFailureCode.validation,
+    'Review the comparison before confirming.',
+  ),
+  'INVALID_RECONCILIATION_ARGUMENTS': DataFailure(
+    DataFailureCode.validation,
+    'Enter the balance as a whole number of RWF.',
+  ),
+  'UNTRUSTED_RECONCILIATION_SOURCE': DataFailure(
+    DataFailureCode.validation,
+    'That source cannot be used to check a balance.',
   ),
   'TRANSFER_ALREADY_REVERSED': DataFailure(
     DataFailureCode.conflict,

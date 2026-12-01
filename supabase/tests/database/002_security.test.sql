@@ -178,7 +178,7 @@ select is((select name from public.financial_accounts where id = 'a1000000-0000-
 select ok((select count(*) from public.categories where is_system) > 0, 'system categories survive client delete attempts');
 
 -- User deletion cascades -------------------------------------------------------
-select is((select count(*) from public.profiles), 2::bigint, 'profiles were created by the auth trigger');
+select is((select count(*) from public.profiles where id in ('aaaaaaaa-0000-0000-0000-000000000001'::uuid, 'bbbbbbbb-0000-0000-0000-000000000002'::uuid)), 2::bigint, 'profiles were created by the auth trigger');
 delete from auth.users where id = 'aaaaaaaa-0000-0000-0000-000000000001';
 select is((select count(*) from public.transactions where user_id = 'aaaaaaaa-0000-0000-0000-000000000001'), 0::bigint, 'deleting a user cascades through append-only tables');
 select is((select count(*) from public.operation_log where user_id = 'aaaaaaaa-0000-0000-0000-000000000001'), 0::bigint, 'deleting a user clears operation_log');

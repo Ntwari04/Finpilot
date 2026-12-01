@@ -1,6 +1,7 @@
 import 'package:finpilot/core/errors/data_failure.dart';
 import 'package:finpilot/features/accounts/domain/account.dart';
 import 'package:finpilot/features/accounts/domain/accounts_repository.dart';
+import 'package:finpilot/features/reconciliation/domain/reconciliation.dart';
 import 'package:finpilot/features/transactions/domain/ledger.dart';
 import 'package:finpilot/features/transactions/domain/transactions_repository.dart';
 import 'package:finpilot/shared/money/money.dart';
@@ -17,8 +18,10 @@ class _Stored {
     this.reversalOfId,
     this.transferId,
     this.counterpartAccountId,
+    this.direction = 1,
   });
 
+  final int direction;
   final String id;
   final String accountId;
   final TransactionType type;
@@ -59,6 +62,11 @@ class FakeLedger {
   final List<_Stored> _entries = [];
   final Map<String, String> _operations = {}; // operationId -> fingerprint
   int _seq = 0;
+
+  final List<ReconciliationRun> runs = [];
+
+  /// Runs just before a reconciliation confirm is checked; tests use it to move the ledger after a preview.
+  void Function()? beforeConfirm;
 
   // Failure injection and recording for tests.
   DataFailure? nextWriteFailure;
@@ -123,7 +131,7 @@ class FakeLedger {
       case TransactionType.fee:
         return -e.amount;
       case TransactionType.reconciliationAdjustment:
-        return e.amount;
+        return e.amount * e.direction;
       case TransactionType.reversal:
         final original = _entries.firstWhere((o) => o.id == e.reversalOfId);
         return -_effect(original);
@@ -249,6 +257,104 @@ class FakeLedger {
         reversalOfId: transactionId,
       ),
     );
+  }
+
+  ReconciliationPreview previewReconciliation(String accountId, int observed) {
+    if (failReads) {
+      throw const DataFailure(
+        DataFailureCode.network,
+        'Cannot reach FinPilot. Check your connection and try again.',
+      );
+    }
+    if (!_accounts.any((a) => a.id == accountId)) {
+      throw const DataFailure(
+        DataFailureCode.notFound,
+        'That account could not be found.',
+      );
+    }
+    final calculated = balanceOf(accountId);
+    return ReconciliationPreview(
+      calculated: Money(calculated),
+      observed: Money(observed),
+      difference: Money(observed - calculated),
+    );
+  }
+
+  void confirmReconciliation({
+    required String operationId,
+    required String accountId,
+    required int observed,
+    required int expected,
+    String? reference,
+  }) {
+    _guardWrite();
+    final fingerprint = 'rec|$accountId|$observed|$reference|$expected';
+    if (_operations[operationId] == fingerprint) return; // identical replay
+    if (_operations.containsKey(operationId)) {
+      throw const DataFailure(
+        DataFailureCode.idempotencyReused,
+        'This entry may already have been saved. Check Activity before trying again.',
+      );
+    }
+    beforeConfirm?.call();
+    final calculated = balanceOf(accountId);
+    if (calculated != expected) {
+      throw const DataFailure(
+        DataFailureCode.balanceChanged,
+        'Your account changed while you were checking. Review the new comparison.',
+      );
+    }
+    _operations[operationId] = fingerprint;
+    final difference = observed - calculated;
+    if (difference != 0) {
+      _entries.add(
+        _Stored(
+          id: _newId(),
+          accountId: accountId,
+          type: TransactionType.reconciliationAdjustment,
+          amount: difference.abs(),
+          date: DateTime.now(),
+          description: 'Verified balance reconciliation adjustment',
+          direction: difference > 0 ? 1 : -1,
+        ),
+      );
+    }
+    runs.add(
+      ReconciliationRun(
+        id: 'run-${(++_seq).toString().padLeft(6, '0')}',
+        calculated: Money(calculated),
+        observed: Money(observed),
+        difference: Money(difference),
+        status: difference == 0
+            ? ReconciliationStatus.reconciled
+            : ReconciliationStatus.adjusted,
+        source: 'user_verified',
+        sourceReference: (reference == null || reference.trim().isEmpty)
+            ? null
+            : reference.trim(),
+        createdAt: DateTime.now(),
+      ),
+    );
+    _runAccounts[runs.last.id] = accountId;
+  }
+
+  final Map<String, String> _runAccounts = {};
+
+  /// Makes only the balance-check history fail (the account list keeps working).
+  bool failHistory = false;
+
+  List<ReconciliationRun> historyFor(String accountId) {
+    if (failReads || failHistory) {
+      throw const DataFailure(
+        DataFailureCode.network,
+        'Cannot reach FinPilot. Check your connection and try again.',
+      );
+    }
+    return runs
+        .where((r) => _runAccounts[r.id] == accountId)
+        .toList()
+        .reversed
+        .toList();
   }
 
   void reverseTransfer(String operationId, String transferId, String reason) {
@@ -516,14 +622,70 @@ class FakeTransactionsRepository implements TransactionsRepository {
   Future<List<Category>> categories() async => ledger.categoryList;
 }
 
-/// A ledger plus both repositories wired to it.
+class FakeReconciliationRepository implements ReconciliationRepository {
+  FakeReconciliationRepository(this.ledger);
+
+  final FakeLedger ledger;
+  final List<({String accountId, int observed})> previewCalls = [];
+  final List<
+    ({
+      String operationId,
+      String accountId,
+      int observed,
+      int expected,
+      String? reference,
+    })
+  >
+  confirmCalls = [];
+
+  @override
+  Future<ReconciliationPreview> preview({
+    required String accountId,
+    required Money observed,
+  }) async {
+    previewCalls.add((accountId: accountId, observed: observed.amount));
+    return ledger.previewReconciliation(accountId, observed.amount);
+  }
+
+  @override
+  Future<void> confirm({
+    required String operationId,
+    required String accountId,
+    required Money observed,
+    required Money expectedCalculated,
+    String? reference,
+  }) async {
+    confirmCalls.add((
+      operationId: operationId,
+      accountId: accountId,
+      observed: observed.amount,
+      expected: expectedCalculated.amount,
+      reference: reference,
+    ));
+    ledger.confirmReconciliation(
+      operationId: operationId,
+      accountId: accountId,
+      observed: observed.amount,
+      expected: expectedCalculated.amount,
+      reference: reference,
+    );
+  }
+
+  @override
+  Future<List<ReconciliationRun>> history(String accountId) async =>
+      ledger.historyFor(accountId);
+}
+
+/// A ledger plus all repositories wired to it.
 class LedgerFixture {
   LedgerFixture() {
     accounts = FakeAccountsRepository(ledger);
     transactions = FakeTransactionsRepository(ledger);
+    reconciliation = FakeReconciliationRepository(ledger);
   }
 
   final ledger = FakeLedger();
   late final FakeAccountsRepository accounts;
   late final FakeTransactionsRepository transactions;
+  late final FakeReconciliationRepository reconciliation;
 }

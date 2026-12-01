@@ -60,6 +60,14 @@ class Validators {
     return null;
   }
 
+  /// A balance that may be negative (an overdrawn account), as a whole number of francs.
+  static String? signedAmount(String? value) {
+    if (Money.tryParseSigned(value ?? '') == null) {
+      return 'Enter the balance as a whole number of RWF, for example 125,000 or -2,500.';
+    }
+    return null;
+  }
+
   static String? accountName(String? value) {
     final v = value?.trim() ?? '';
     if (v.isEmpty) return 'Enter a name for the account.';

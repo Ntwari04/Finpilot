@@ -13,10 +13,14 @@ class Routes {
   static const settings = '/settings';
   static const accountNew = '/accounts/new';
   static const accountDetailPattern = '/accounts/:id';
+  static const reconcilePattern = '/accounts/:id/reconcile';
+  static const reconciliationsPattern = '/accounts/:id/reconciliations';
   static const transactionNewPath = '/transactions/new';
   static const transferNewPath = '/transfers/new';
 
   static String accountDetail(String id) => '/accounts/$id';
+  static String reconcile(String id) => '/accounts/$id/reconcile';
+  static String reconciliations(String id) => '/accounts/$id/reconciliations';
 
   static String transactionNew({String? accountId}) => accountId == null
       ? transactionNewPath

@@ -10,6 +10,8 @@ import 'features/accounts/presentation/accounts_providers.dart';
 import 'features/auth/data/supabase_auth_repository.dart';
 import 'features/auth/presentation/auth_providers.dart';
 import 'features/profile/data/supabase_profile_repository.dart';
+import 'features/reconciliation/data/supabase_reconciliation_repository.dart';
+import 'features/reconciliation/presentation/reconciliation_providers.dart';
 import 'features/profile/presentation/profile_providers.dart';
 import 'features/transactions/data/supabase_transactions_repository.dart';
 import 'features/transactions/presentation/transactions_providers.dart';
@@ -44,6 +46,9 @@ Future<void> main() async {
         ),
         transactionsRepositoryProvider.overrideWithValue(
           SupabaseTransactionsRepository(client),
+        ),
+        reconciliationRepositoryProvider.overrideWithValue(
+          SupabaseReconciliationRepository(client),
         ),
       ],
       child: const FinPilotApp(),

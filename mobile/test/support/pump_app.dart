@@ -2,6 +2,7 @@ import 'package:finpilot/app/app.dart';
 import 'package:finpilot/features/accounts/presentation/accounts_providers.dart';
 import 'package:finpilot/features/auth/presentation/auth_providers.dart';
 import 'package:finpilot/features/profile/presentation/profile_providers.dart';
+import 'package:finpilot/features/reconciliation/presentation/reconciliation_providers.dart';
 import 'package:finpilot/features/transactions/presentation/transactions_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -29,6 +30,9 @@ Future<void> pumpApp(
         profileRepositoryProvider.overrideWithValue(profile),
         accountsRepositoryProvider.overrideWithValue(fixture.accounts),
         transactionsRepositoryProvider.overrideWithValue(fixture.transactions),
+        reconciliationRepositoryProvider.overrideWithValue(
+          fixture.reconciliation,
+        ),
       ],
       child: const FinPilotApp(),
     ),

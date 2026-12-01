@@ -1,6 +1,6 @@
 # FinPilot mobile
 
-Flutter app (Android-first, iOS-compatible architecture). Phases 1 and 2: sign-up, sign-in, password reset, onboarding, settings with sign-out and account deletion, and now accounts, transactions, transfers, reversals and balances. Imports, reconciliation screens, budgets and the AI manager come in later phases.
+Flutter app (Android-first, iOS-compatible architecture). Phases 1 and 2 plus the first part of phase 3: sign-up, sign-in, password reset, onboarding, settings with sign-out and account deletion, accounts, transactions, transfers, reversals, balances, and balance checks (reconciliation). CSV import, the offline queue, budgets and the AI manager come later.
 
 ## Run against a local Supabase
 
@@ -55,6 +55,7 @@ lib/
     dashboard/   home shell (Overview, Accounts, Activity tabs)
     accounts/    list, add, detail (balance, history), archive
     transactions/ activity list (keyset paging), add transaction, transfer, reverse
+    reconciliation/ check balance (enter, review, confirm), balance-check history
     settings/    sign out, delete account, pending-deletion banner
 test/         unit, widget and whole-app flow tests against in-memory fakes
 ```
@@ -71,4 +72,5 @@ Screens depend on repository interfaces, never on Supabase directly; `main()` wi
 - **Overdrafts are allowed and flagged** (text "Overdrawn" plus colour), never blocked; the transfer form warns before it happens.
 - **History is never edited.** "Reverse this entry" adds a linked reversal (reason required). A transfer is reversed as a whole (both sides together); a single leg is never offered for reversal.
 - **Read-only while deletion is pending:** add and reverse buttons are disabled (the database also refuses).
-- **Not yet done**: reconciliation screens, CSV import, offline queue, category management, localisation (strings are inline English) and password-reset deep-link handling.
+- **Balance checks never change the ledger unseen.** "Check balance" is three steps: enter the balance you can see (a minus sign is allowed for overdrawn accounts), review the comparison (FinPilot's balance, yours, the difference, in words: the adjustment is recorded on its own and is not income or spending), then confirm. The confirmation carries the balance that was shown; if the account changed in between, the database refuses (`BALANCE_CHANGED`), nothing is recorded, and the screen shows a refreshed comparison to review again. A retry after a dropped connection reuses the same operation id, so a check is recorded once. A matching balance can be recorded as a check with no adjustment. The history lists every check with its source, reference and what FinPilot had calculated. Only "checked by you" is offered today; statement and provider sources arrive later, and SMS is never accepted.
+- **Not yet done**: CSV import, offline queue, category management, localisation (strings are inline English) and password-reset deep-link handling.

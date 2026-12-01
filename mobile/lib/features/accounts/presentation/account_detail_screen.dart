@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 
 import '../../../app/router_redirect.dart';
 import '../../../core/errors/data_failure.dart';
 import '../../profile/presentation/profile_providers.dart';
+import '../../reconciliation/presentation/reconciliation_providers.dart';
 import '../../transactions/presentation/activity_list.dart';
 import '../../transactions/presentation/transactions_providers.dart';
 import '../domain/account.dart';
@@ -85,6 +87,7 @@ class _Header extends ConsumerWidget {
                 'Opening balance ${account.openingBalance.format()}',
                 style: theme.textTheme.bodySmall,
               ),
+              _LastCheck(accountId: account.id),
               const SizedBox(height: 16),
               Row(
                 children: [
@@ -172,13 +175,53 @@ class _Menu extends ConsumerWidget {
     final readOnly = ref.watch(readOnlyProvider);
     return PopupMenuButton<String>(
       tooltip: 'Account options',
-      enabled: !readOnly,
       onSelected: (value) {
-        if (value == 'archive') _archive(context, ref);
+        switch (value) {
+          case 'reconcile':
+            context.push(Routes.reconcile(account.id));
+          case 'history':
+            context.push(Routes.reconciliations(account.id));
+          case 'archive':
+            _archive(context, ref);
+        }
       },
-      itemBuilder: (_) => const [
-        PopupMenuItem(value: 'archive', child: Text('Archive account')),
+      itemBuilder: (_) => [
+        PopupMenuItem(
+          value: 'reconcile',
+          enabled: !readOnly,
+          child: const Text('Check balance'),
+        ),
+        const PopupMenuItem(value: 'history', child: Text('Balance checks')),
+        PopupMenuItem(
+          value: 'archive',
+          enabled: !readOnly,
+          child: const Text('Archive account'),
+        ),
       ],
+    );
+  }
+}
+
+/// "Last checked ..." under the balance, from the most recent balance check (if any).
+class _LastCheck extends ConsumerWidget {
+  const _LastCheck({required this.accountId});
+
+  final String accountId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final runs = ref
+        .watch(reconciliationHistoryProvider(accountId))
+        .asData
+        ?.value;
+    if (runs == null || runs.isEmpty) return const SizedBox.shrink();
+    final last = runs.first;
+    return Padding(
+      padding: const EdgeInsets.only(top: 2),
+      child: Text(
+        'Last checked ${DateFormat.yMMMd().format(last.createdAt)}',
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
     );
   }
 }

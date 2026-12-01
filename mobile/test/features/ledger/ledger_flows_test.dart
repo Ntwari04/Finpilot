@@ -1144,23 +1144,28 @@ void main() {
       },
     );
 
-    testWidgets('account options (archive) are disabled', (tester) async {
-      await _start(
-        tester,
-        profile: pending(),
-        seed: (f) => f.ledger.addAccount('Bank'),
-      );
-      await openTab(tester, 'Accounts');
-      await tester.tap(find.text('Bank').first);
-      await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<PopupMenuButton<String>>(
-              find.byType(PopupMenuButton<String>),
-            )
-            .enabled,
-        isFalse,
-      );
-    });
+    testWidgets(
+      'writing options in the account menu are disabled, reading ones are not',
+      (tester) async {
+        await _start(
+          tester,
+          profile: pending(),
+          seed: (f) => f.ledger.addAccount('Bank'),
+        );
+        await openTab(tester, 'Accounts');
+        await tester.tap(find.text('Bank').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Account options'));
+        await tester.pumpAndSettle();
+
+        PopupMenuItem<String> item(String label) =>
+            tester.widget<PopupMenuItem<String>>(
+              find.widgetWithText(PopupMenuItem<String>, label),
+            );
+        expect(item('Check balance').enabled, isFalse);
+        expect(item('Archive account').enabled, isFalse);
+        expect(item('Balance checks').enabled, isTrue);
+      },
+    );
   });
 }
