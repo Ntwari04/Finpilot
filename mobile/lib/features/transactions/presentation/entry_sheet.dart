@@ -85,12 +85,55 @@ class _EntrySheetState extends ConsumerState<_EntrySheet> {
     }
   }
 
+  Future<void> _changeCategory(List<Category> categories) async {
+    final entry = widget.entry;
+    final wanted = entry.type.usesIncomeCategories
+        ? CategoryKind.income
+        : CategoryKind.expense;
+    final choice = await showDialog<({String? id})>(
+      context: context,
+      builder: (_) => _CategoryDialog(
+        categories: [
+          for (final c in categories)
+            if (c.kind == wanted) c,
+        ],
+        currentId: entry.categoryId,
+      ),
+    );
+    if (choice == null || !mounted) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    setState(() => _busy = true);
+    try {
+      await ref
+          .read(transactionsRepositoryProvider)
+          .setCategory(transactionId: entry.id, categoryId: choice.id);
+      invalidateLedger(ref);
+      navigator.pop();
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Category updated.')),
+      );
+    } on DataFailure catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final entry = widget.entry;
     final theme = Theme.of(context);
     final readOnly = ref.watch(readOnlyProvider);
     final accountName = widget.accountNames[entry.accountId];
+    final categories =
+        ref.watch(categoriesProvider).asData?.value ?? const <Category>[];
+    final categorisable = TransactionType.postable.contains(entry.type);
 
     String? note;
     if (entry.isReversed) {
@@ -124,11 +167,30 @@ class _EntrySheetState extends ConsumerState<_EntrySheet> {
             _Detail('Type', entry.type.label),
             if (accountName != null) _Detail('Account', accountName),
             _Detail('Date', DateFormat.yMMMd().add_jm().format(entry.date)),
+            if (categorisable)
+              _Detail(
+                'Category',
+                categories
+                        .where((c) => c.id == entry.categoryId)
+                        .map((c) => c.name)
+                        .firstOrNull ??
+                    'None',
+              ),
             if ((entry.description ?? '').trim().isNotEmpty)
               _Detail('Note', entry.description!.trim()),
             if (note != null) ...[
               const SizedBox(height: 8),
               Text(note, style: theme.textTheme.bodySmall),
+            ],
+            if (categorisable) ...[
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: (_busy || readOnly)
+                    ? null
+                    : () => _changeCategory(categories),
+                icon: const Icon(Icons.label_outline),
+                label: const Text('Change category'),
+              ),
             ],
             if (entry.canReverse || entry.canReverseTransfer) ...[
               const SizedBox(height: 16),
@@ -244,6 +306,60 @@ class _ReasonDialogState extends State<_ReasonDialog> {
             }
           },
           child: const Text('Reverse'),
+        ),
+      ],
+    );
+  }
+}
+
+class _CategoryDialog extends StatefulWidget {
+  const _CategoryDialog({required this.categories, required this.currentId});
+
+  final List<Category> categories;
+  final String? currentId;
+
+  @override
+  State<_CategoryDialog> createState() => _CategoryDialogState();
+}
+
+class _CategoryDialogState extends State<_CategoryDialog> {
+  late String? _selected = widget.currentId;
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Choose a category'),
+      content: SizedBox(
+        width: double.maxFinite,
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            RadioGroup<String?>(
+              groupValue: _selected,
+              onChanged: (v) => setState(() => _selected = v),
+              child: Column(
+                children: [
+                  const RadioListTile<String?>(
+                    value: null,
+                    title: Text('No category'),
+                  ),
+                  for (final c in widget.categories)
+                    RadioListTile<String?>(value: c.id, title: Text(c.name)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+          onPressed: () => Navigator.pop(context, (id: _selected)),
+          child: const Text('Save'),
         ),
       ],
     );

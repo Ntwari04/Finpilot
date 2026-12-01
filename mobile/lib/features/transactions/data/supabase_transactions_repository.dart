@@ -153,6 +153,24 @@ class SupabaseTransactionsRepository implements TransactionsRepository {
   }
 
   @override
+  Future<void> setCategory({
+    required String transactionId,
+    String? categoryId,
+  }) async {
+    try {
+      await _client.rpc(
+        'set_transaction_category',
+        params: {
+          'p_transaction_id': transactionId,
+          'p_category_id': categoryId,
+        },
+      );
+    } catch (e) {
+      throw mapDataError(e);
+    }
+  }
+
+  @override
   Future<List<Category>> categories() async {
     try {
       final rows = await _client

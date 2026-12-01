@@ -52,10 +52,11 @@ lib/
     auth/        domain (AuthRepository) / data (Supabase) / presentation
     profile/     domain / data / presentation (profile + deletion lifecycle)
     onboarding/  splash + three explanation pages
-    dashboard/   home shell (Overview, Accounts, Activity tabs)
+    dashboard/   home shell (Overview, Accounts, Activity, Plan tabs)
     accounts/    list, add, detail (balance, history), archive
     transactions/ activity list (keyset paging), add transaction, transfer, reverse
     reconciliation/ check balance (enter, review, confirm), balance-check history
+    budgets/     Plan tab: monthly budget, allocations, planning with expected income
     imports/     CSV parsing and column mapping (pure, tested), import flow, import history
     outbox/      offline queue: item model, engine (retry/backoff/classification), encrypted store, screens
     settings/    sign out, delete account, pending-deletion banner
@@ -88,3 +89,6 @@ Screens depend on repository interfaces, never on Supabase directly; `main()` wi
   - *Whose entries.* Only the signed-in user's entries are ever shown or sent; another user's are deleted at load. Signing out with unsent entries asks first and, if confirmed, deletes them from the phone (they would otherwise be visible to the next person); with nothing waiting it signs out immediately. Android backup is off, so the file is not copied to the cloud.
   - *While account deletion is pending* nothing can be sent (the server refuses; the entries become "needs your attention") but they can still be deleted.
 - **Not yet done**: category assignment during import, fee/interest/refund detection, offline queue, category management, background sync (the queue only syncs while the app is open), queueing for reversals/imports/account creation, localisation (strings are inline English) and password-reset deep-link handling.
+- **The Plan tab is zero-based and the database does the arithmetic.** Each month shows what has been received, what is assigned to categories and what is left; an over-assigned month says so in words ("Over-assigned by"). Categories show spent against assigned with "left" or "over" in text as well as colour. Spending in a category with no money assigned, and uncategorised spending, are listed separately so nothing disappears.
+- **Planning with expected income is a forecast.** The dialog says so, the plan keeps showing real received income (zero if none), and "Use received income instead" goes back. The server refuses assigning more than is available and the dialog tells the person the limit beforehand.
+- **Entries can be re-categorised** from the entry sheet ("Change category"); only categories of the right kind are offered, transfers and reversals have none, and the change is recorded as history rather than an edit.

@@ -16,6 +16,8 @@ import 'package:finpilot/features/accounts/data/supabase_accounts_repository.dar
 import 'package:finpilot/features/accounts/domain/account.dart';
 import 'package:finpilot/features/auth/data/supabase_auth_repository.dart';
 import 'package:finpilot/features/auth/domain/auth_repository.dart';
+import 'package:finpilot/features/budgets/data/supabase_budget_repository.dart';
+import 'package:finpilot/features/budgets/domain/budget.dart';
 import 'package:finpilot/features/imports/data/supabase_import_repository.dart';
 import 'package:finpilot/features/imports/domain/csv_import.dart';
 import 'package:finpilot/features/imports/domain/import_models.dart';
@@ -59,6 +61,7 @@ class _Session {
     tx = SupabaseTransactionsRepository(client);
     recon = SupabaseReconciliationRepository(client);
     imports = SupabaseImportRepository(client);
+    budgets = SupabaseBudgetRepository(client);
   }
 
   late final String email;
@@ -69,6 +72,7 @@ class _Session {
   late final SupabaseTransactionsRepository tx;
   late final SupabaseReconciliationRepository recon;
   late final SupabaseImportRepository imports;
+  late final SupabaseBudgetRepository budgets;
 
   Future<Account> account(String name) async =>
       (await accounts.list()).firstWhere((a) => a.name == name);
@@ -188,6 +192,12 @@ class _FlakyTransactions implements TransactionsRepository {
     transferId: transferId,
     reason: reason,
   );
+
+  @override
+  Future<void> setCategory({
+    required String transactionId,
+    String? categoryId,
+  }) => inner.setCategory(transactionId: transactionId, categoryId: categoryId);
 
   @override
   Future<List<Category>> categories() => inner.categories();
@@ -2178,6 +2188,297 @@ void main() {
           _post(a, old, 1, TransactionType.income),
           throwsA(_failure(DataFailureCode.conflict)),
         );
+      },
+    );
+  });
+
+  group('budgets and category changes against the real database', () {
+    final c = _Session('budget');
+    late Account wallet;
+    late Category food;
+    late Category transport;
+    late Category salary;
+    // The profile's timezone is Africa/Kigali (UTC+2); that decides which month "now" belongs to.
+    final now = DateTime.now().toUtc().add(const Duration(hours: 2));
+    final month = DateTime(now.year, now.month);
+
+    test('an empty month has no budget and nothing to assign', () async {
+      await c.auth.signUp(
+        email: c.email,
+        password: _password,
+        fullName: 'Budget User',
+      );
+      await c.profile.completeOnboarding();
+      await c.accounts.create(
+        name: 'Wallet',
+        type: AccountType.cash,
+        openingBalance: const Money(50000),
+      );
+      wallet = await c.account('Wallet');
+      final cats = await c.tx.categories();
+      food = cats.firstWhere((x) => x.kind == CategoryKind.expense);
+      transport = cats.lastWhere((x) => x.kind == CategoryKind.expense);
+      salary = cats.firstWhere((x) => x.kind == CategoryKind.income);
+      expect(food.id, isNot(transport.id));
+
+      final status = await c.budgets.status(month);
+      expect(status.exists, isFalse);
+      expect(status.receivedIncome.amount, 0);
+      expect(status.available.amount, 0);
+      expect(status.categories, isEmpty);
+    });
+
+    test(
+      'an opening balance is not income, so nothing can be assigned before income arrives',
+      () async {
+        await expectLater(
+          c.budgets.setAllocation(
+            month: month,
+            categoryId: food.id,
+            amount: const Money(1),
+          ),
+          throwsA(_failure(DataFailureCode.validation)),
+        );
+      },
+    );
+
+    test('received income can be assigned, but never more than it', () async {
+      await _post(
+        c,
+        wallet,
+        100000,
+        TransactionType.income,
+        categoryId: salary.id,
+      );
+      var status = await c.budgets.status(month);
+      expect(status.receivedIncome.amount, 100000);
+      expect(status.available.amount, 100000);
+
+      await c.budgets.setAllocation(
+        month: month,
+        categoryId: food.id,
+        amount: const Money(60000),
+      );
+      await c.budgets.setAllocation(
+        month: month,
+        categoryId: transport.id,
+        amount: const Money(40000),
+      );
+      await expectLater(
+        c.budgets.setAllocation(
+          month: month,
+          categoryId: transport.id,
+          amount: const Money(40001),
+        ),
+        throwsA(_failure(DataFailureCode.validation)),
+      );
+      status = await c.budgets.status(month);
+      expect(status.allocated.amount, 100000);
+      expect(status.unallocated.amount, 0);
+      expect(status.exists, isTrue);
+      expect(status.categories.map((x) => x.allocated.amount).toSet(), {
+        60000,
+        40000,
+      });
+    });
+
+    test(
+      'spending, a refund and a category change are reflected by the database figures',
+      () async {
+        await _post(
+          c,
+          wallet,
+          15000,
+          TransactionType.expense,
+          categoryId: food.id,
+          note: 'Market',
+        );
+        await _post(
+          c,
+          wallet,
+          4000,
+          TransactionType.refund,
+          categoryId: food.id,
+          note: 'Returned',
+        );
+        await _post(c, wallet, 9000, TransactionType.expense, note: 'Unsorted');
+
+        var status = await c.budgets.status(month);
+        BudgetCategory row(String id) =>
+            status.categories.firstWhere((x) => x.categoryId == id);
+        expect(
+          row(food.id).spent.amount,
+          11000,
+          reason: '15,000 spent less the 4,000 refund',
+        );
+        expect(status.uncategorisedSpent.amount, 9000);
+        expect(status.totalSpent.amount, 20000);
+
+        final unsorted = (await c.tx.page(
+          accountId: wallet.id,
+          limit: 20,
+        )).entries.firstWhere((e) => e.description == 'Unsorted');
+        await c.tx.setCategory(
+          transactionId: unsorted.id,
+          categoryId: transport.id,
+        );
+        status = await c.budgets.status(month);
+        expect(row(transport.id).spent.amount, 9000);
+        expect(status.uncategorisedSpent.amount, 0);
+
+        await c.tx.setCategory(transactionId: unsorted.id, categoryId: null);
+        status = await c.budgets.status(month);
+        expect(
+          status.uncategorisedSpent.amount,
+          9000,
+          reason: 'clearing a category is also recorded',
+        );
+      },
+    );
+
+    test(
+      'a category of the wrong kind, or on a transfer, is refused',
+      () async {
+        final expense = (await c.tx.page(
+          accountId: wallet.id,
+          limit: 20,
+        )).entries.firstWhere((e) => e.description == 'Market');
+        await expectLater(
+          c.tx.setCategory(transactionId: expense.id, categoryId: salary.id),
+          throwsA(_failure(DataFailureCode.validation)),
+        );
+        await c.accounts.create(
+          name: 'Other',
+          type: AccountType.cash,
+          openingBalance: const Money(1000),
+        );
+        await c.tx.transfer(
+          operationId: _uuid.v4(),
+          fromAccountId: wallet.id,
+          toAccountId: (await c.account('Other')).id,
+          amount: const Money(500),
+          date: DateTime.now(),
+        );
+        final leg = (await c.tx.page(
+          accountId: wallet.id,
+          limit: 30,
+        )).entries.firstWhere((e) => e.transferId != null);
+        await expectLater(
+          c.tx.setCategory(transactionId: leg.id, categoryId: food.id),
+          throwsA(_failure(DataFailureCode.validation)),
+        );
+      },
+    );
+
+    test(
+      "another user cannot see or change this user's budget or categorisation",
+      () async {
+        final status = await b.budgets.status(month);
+        expect(status.exists, isFalse);
+        expect(status.allocated.amount, 0);
+        final mine = (await c.tx.page(
+          accountId: wallet.id,
+          limit: 20,
+        )).entries.first;
+        await expectLater(
+          b.tx.setCategory(transactionId: mine.id, categoryId: food.id),
+          throwsA(isA<DataFailure>()),
+        );
+      },
+    );
+
+    test(
+      'planning mode is a forecast: it allows assigning but never counts as received',
+      () async {
+        final next = DateTime(month.year, month.month + 1);
+        await c.budgets.setMode(
+          month: next,
+          mode: BudgetMode.planning,
+          plannedIncome: const Money(80000),
+        );
+        await c.budgets.setAllocation(
+          month: next,
+          categoryId: food.id,
+          amount: const Money(80000),
+        );
+        await expectLater(
+          c.budgets.setAllocation(
+            month: next,
+            categoryId: transport.id,
+            amount: const Money(1),
+          ),
+          throwsA(_failure(DataFailureCode.validation)),
+        );
+        final status = await c.budgets.status(next);
+        expect(status.mode, BudgetMode.planning);
+        expect(status.plannedIncome?.amount, 80000);
+        expect(status.receivedIncome.amount, 0);
+
+        await expectLater(
+          c.budgets.setMode(month: next, mode: BudgetMode.planning),
+          throwsA(_failure(DataFailureCode.validation)),
+          reason: 'a forecast needs an amount',
+        );
+        await c.budgets.setMode(month: next, mode: BudgetMode.received);
+        final back = await c.budgets.status(next);
+        expect(back.mode, BudgetMode.received);
+        expect(back.plannedIncome, isNull);
+        expect(
+          back.allocated.amount,
+          80000,
+          reason: 'allocations are kept; the month is now over-assigned',
+        );
+        expect(back.unallocated.amount, -80000);
+      },
+    );
+
+    test(
+      'lowering an allocation is allowed even when over-assigned, and 0 removes it',
+      () async {
+        final next = DateTime(month.year, month.month + 1);
+        await c.budgets.setAllocation(
+          month: next,
+          categoryId: food.id,
+          amount: const Money(30000),
+        );
+        await c.budgets.setAllocation(
+          month: next,
+          categoryId: food.id,
+          amount: Money.zero,
+        );
+        expect((await c.budgets.status(next)).categories, isEmpty);
+      },
+    );
+
+    test(
+      'while deletion is pending the plan is read-only but still readable',
+      () async {
+        await c.profile.requestDeletion();
+        await expectLater(
+          c.budgets.setAllocation(
+            month: month,
+            categoryId: food.id,
+            amount: const Money(1),
+          ),
+          throwsA(_failure(DataFailureCode.readOnly)),
+        );
+        await expectLater(
+          c.budgets.setMode(
+            month: month,
+            mode: BudgetMode.planning,
+            plannedIncome: const Money(1),
+          ),
+          throwsA(_failure(DataFailureCode.readOnly)),
+        );
+        final any = (await c.tx.page(
+          accountId: wallet.id,
+          limit: 20,
+        )).entries.firstWhere((e) => e.description == 'Market');
+        await expectLater(
+          c.tx.setCategory(transactionId: any.id, categoryId: transport.id),
+          throwsA(_failure(DataFailureCode.readOnly)),
+        );
+        expect((await c.budgets.status(month)).allocated.amount, 100000);
       },
     );
   });

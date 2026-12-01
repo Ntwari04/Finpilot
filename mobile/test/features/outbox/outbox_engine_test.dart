@@ -86,6 +86,12 @@ class FakeServer implements TransactionsRepository {
   }) => throw UnimplementedError();
 
   @override
+  Future<void> setCategory({
+    required String transactionId,
+    String? categoryId,
+  }) => throw UnimplementedError();
+
+  @override
   Future<List<Category>> categories() => throw UnimplementedError();
 }
 

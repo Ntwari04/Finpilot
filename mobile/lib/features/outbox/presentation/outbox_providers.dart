@@ -7,6 +7,7 @@ import '../../../core/errors/data_failure.dart';
 import '../../../shared/money/money.dart';
 import '../../accounts/presentation/accounts_providers.dart';
 import '../../auth/presentation/auth_providers.dart';
+import '../../budgets/presentation/budget_providers.dart';
 import '../../transactions/domain/ledger.dart';
 import '../../transactions/presentation/transactions_providers.dart';
 import '../domain/connectivity_monitor.dart';
@@ -142,6 +143,7 @@ class OutboxController extends Notifier<OutboxSnapshot> {
     if (result.sent > 0) {
       ref.invalidate(accountsProvider);
       ref.invalidate(activityProvider);
+      ref.invalidate(budgetStatusProvider);
     }
     return result;
   }

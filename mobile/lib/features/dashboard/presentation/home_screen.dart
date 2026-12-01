@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../app/router_redirect.dart';
 import '../../accounts/presentation/accounts_tab.dart';
+import '../../budgets/presentation/plan_tab.dart';
 import '../../profile/presentation/profile_providers.dart';
 import '../../transactions/presentation/activity_tab.dart';
 import 'overview_tab.dart';
@@ -20,7 +21,7 @@ class HomeScreen extends ConsumerStatefulWidget {
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   int _index = 0;
 
-  static const _titles = ['FinPilot', 'Accounts', 'Activity'];
+  static const _titles = ['FinPilot', 'Accounts', 'Activity', 'Plan'];
 
   @override
   Widget build(BuildContext context) {
@@ -41,6 +42,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         icon: const Icon(Icons.add),
         label: const Text('Add transaction'),
       );
+    } else if (_index == 3) {
+      fab = const PlanFab();
     }
 
     return Scaffold(
@@ -56,7 +59,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ),
       body: IndexedStack(
         index: _index,
-        children: const [OverviewTab(), AccountsTab(), ActivityTab()],
+        children: const [
+          OverviewTab(),
+          AccountsTab(),
+          ActivityTab(),
+          PlanTab(),
+        ],
       ),
       floatingActionButton: fab,
       bottomNavigationBar: NavigationBar(
@@ -77,6 +85,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             icon: Icon(Icons.receipt_long_outlined),
             selectedIcon: Icon(Icons.receipt_long),
             label: 'Activity',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.pie_chart_outline),
+            selectedIcon: Icon(Icons.pie_chart),
+            label: 'Plan',
           ),
         ],
       ),

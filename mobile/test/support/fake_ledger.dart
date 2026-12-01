@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:finpilot/core/errors/data_failure.dart';
 import 'package:finpilot/features/accounts/domain/account.dart';
 import 'package:finpilot/features/accounts/domain/accounts_repository.dart';
+import 'package:finpilot/features/budgets/domain/budget.dart';
 import 'package:finpilot/features/imports/domain/csv_import.dart';
 import 'package:finpilot/features/imports/domain/import_models.dart';
 import 'package:finpilot/features/imports/presentation/import_providers.dart';
@@ -71,6 +72,59 @@ class FakeLedger {
   final List<_Stored> _entries = [];
   final Map<String, String> _operations = {}; // operationId -> fingerprint
   int _seq = 0;
+
+  /// Category changes made after an entry was created (latest wins), like the server's history table.
+  final Map<String, String?> categoryOverrides = {};
+
+  /// The category an entry currently has; a reversal shows its original's.
+  String? effectiveCategory(String id) {
+    final e = _entries.firstWhere((x) => x.id == id);
+    final target = e.type == TransactionType.reversal ? e.reversalOfId! : id;
+    if (categoryOverrides.containsKey(target)) return categoryOverrides[target];
+    return _entries.firstWhere((x) => x.id == target).categoryId;
+  }
+
+  void setCategory(String transactionId, String? categoryId) {
+    _guardWrite();
+    _Stored? tx;
+    for (final e in _entries) {
+      if (e.id == transactionId) tx = e;
+    }
+    if (tx == null) {
+      throw const DataFailure(
+        DataFailureCode.notFound,
+        'That entry could not be found.',
+      );
+    }
+    if (tx.type == TransactionType.transferIn ||
+        tx.type == TransactionType.transferOut ||
+        tx.type == TransactionType.reconciliationAdjustment ||
+        tx.type == TransactionType.reversal) {
+      throw const DataFailure(
+        DataFailureCode.validation,
+        'Transfers and balance adjustments do not have a category.',
+      );
+    }
+    if (categoryId != null) {
+      final cat = categoryList.where((c) => c.id == categoryId).toList();
+      if (cat.isEmpty) {
+        throw const DataFailure(
+          DataFailureCode.validation,
+          'That category could not be found.',
+        );
+      }
+      final wantsIncome =
+          tx.type == TransactionType.income ||
+          tx.type == TransactionType.interest;
+      if ((cat.single.kind == CategoryKind.income) != wantsIncome) {
+        throw const DataFailure(
+          DataFailureCode.validation,
+          'That category does not fit this kind of entry.',
+        );
+      }
+    }
+    categoryOverrides[transactionId] = categoryId;
+  }
 
   final List<ReconciliationRun> runs = [];
 
@@ -431,7 +485,7 @@ class FakeLedger {
     dateRaw: e.date.toUtc().toIso8601String(),
     isReversed: _entries.any((r) => r.reversalOfId == e.id),
     description: e.description,
-    categoryId: e.categoryId,
+    categoryId: effectiveCategory(e.id),
     reversalOfId: e.reversalOfId,
     transferId: e.transferId,
     counterpartAccountId: e.counterpartAccountId,
@@ -634,6 +688,21 @@ class FakeTransactionsRepository implements TransactionsRepository {
       reason: reason,
     ));
     ledger.reverseTransfer(operationId, transferId, reason);
+  }
+
+  final List<({String transactionId, String? categoryId})> setCategoryCalls =
+      [];
+
+  @override
+  Future<void> setCategory({
+    required String transactionId,
+    String? categoryId,
+  }) async {
+    setCategoryCalls.add((
+      transactionId: transactionId,
+      categoryId: categoryId,
+    ));
+    ledger.setCategory(transactionId, categoryId);
   }
 
   @override
@@ -926,6 +995,183 @@ class FakeImportRepository implements ImportRepository {
   }
 }
 
+/// Mirrors the server's budget rules closely enough to test the screens: only received income can be
+/// allocated (or the planned income in planning mode), raising an allocation past that is refused, lowering
+/// is always allowed. Received income and spending are set directly by the test.
+class FakeBudgetRepository implements BudgetRepository {
+  FakeBudgetRepository(this.ledger);
+
+  final FakeLedger ledger;
+
+  final Map<String, int> received = {};
+  final Map<String, Map<String, int>> spent = {};
+  final Map<String, int> uncategorised = {};
+  final Map<String, Map<String, int>> allocations = {};
+  final Map<String, BudgetMode> modes = {};
+  final Map<String, int?> planned = {};
+  final Set<String> created = {};
+
+  bool failStatus = false;
+  final List<({DateTime month, String categoryId, int amount})>
+  allocationCalls = [];
+  final List<({DateTime month, BudgetMode mode, int? planned})> modeCalls = [];
+  final List<DateTime> statusCalls = [];
+
+  static String key(DateTime month) =>
+      '${month.year}-${month.month.toString().padLeft(2, '0')}';
+
+  void receive(DateTime month, int amount) => received[key(month)] = amount;
+  void spend(DateTime month, String categoryId, int amount) =>
+      (spent[key(month)] ??= {})[categoryId] = amount;
+
+  String _name(String id) =>
+      ledger.categoryList.firstWhere((c) => c.id == id).name;
+
+  int _available(String k) =>
+      (modes[k] ?? BudgetMode.received) == BudgetMode.planning
+      ? (planned[k] ?? 0)
+      : ((received[k] ?? 0) < 0 ? 0 : (received[k] ?? 0));
+
+  @override
+  Future<BudgetStatus> status(DateTime month) async {
+    statusCalls.add(month);
+    if (failStatus || ledger.failReads) {
+      throw const DataFailure(
+        DataFailureCode.network,
+        'Cannot reach FinPilot. Check your connection and try again.',
+      );
+    }
+    final k = key(month);
+    final alloc = allocations[k] ?? {};
+    final spentHere = spent[k] ?? {};
+    final available = _available(k);
+    final allocated = alloc.values.fold<int>(0, (a, b) => a + b);
+    final categories = [
+      for (final e in alloc.entries)
+        BudgetCategory(
+          categoryId: e.key,
+          name: _name(e.key),
+          allocated: Money(e.value),
+          spent: Money(spentHere[e.key] ?? 0),
+        ),
+    ]..sort((a, b) => a.name.compareTo(b.name));
+    final unbudgeted = [
+      for (final e in spentHere.entries)
+        if (!alloc.containsKey(e.key) && e.value != 0)
+          UnbudgetedSpend(
+            categoryId: e.key,
+            name: _name(e.key),
+            spent: Money(e.value),
+          ),
+    ]..sort((a, b) => a.name.compareTo(b.name));
+    return BudgetStatus(
+      month: DateTime(month.year, month.month),
+      exists: created.contains(k),
+      mode: modes[k] ?? BudgetMode.received,
+      plannedIncome: planned[k] == null ? null : Money(planned[k]!),
+      receivedIncome: Money(received[k] ?? 0),
+      available: Money(available),
+      allocated: Money(allocated),
+      unallocated: Money(available - allocated),
+      totalSpent: Money(
+        spentHere.values.fold<int>(0, (a, b) => a + b) +
+            (uncategorised[k] ?? 0),
+      ),
+      uncategorisedSpent: Money(uncategorised[k] ?? 0),
+      categories: categories,
+      unbudgeted: unbudgeted,
+    );
+  }
+
+  void _guard() {
+    if (ledger.failWrites) {
+      throw const DataFailure(
+        DataFailureCode.network,
+        'Cannot reach FinPilot. Check your connection and try again.',
+      );
+    }
+    if (ledger.nextWriteFailure != null) {
+      final f = ledger.nextWriteFailure!;
+      ledger.nextWriteFailure = null;
+      throw f;
+    }
+  }
+
+  @override
+  Future<void> setAllocation({
+    required DateTime month,
+    required String categoryId,
+    required Money amount,
+  }) async {
+    allocationCalls.add((
+      month: month,
+      categoryId: categoryId,
+      amount: amount.amount,
+    ));
+    _guard();
+    final k = key(month);
+    final cat = ledger.categoryList.where((c) => c.id == categoryId).toList();
+    if (cat.isEmpty) {
+      throw const DataFailure(
+        DataFailureCode.validation,
+        'That category could not be found.',
+      );
+    }
+    if (cat.single.kind != CategoryKind.expense) {
+      throw const DataFailure(
+        DataFailureCode.validation,
+        'That category does not fit this kind of entry.',
+      );
+    }
+    if (amount.amount < 0) {
+      throw const DataFailure(
+        DataFailureCode.validation,
+        'Enter an amount greater than zero.',
+      );
+    }
+    created.add(k);
+    final alloc = allocations[k] ??= {};
+    final existing = alloc[categoryId] ?? 0;
+    if (amount.amount > existing) {
+      final others = alloc.entries
+          .where((e) => e.key != categoryId)
+          .fold<int>(0, (a, e) => a + e.value);
+      if (others + amount.amount > _available(k)) {
+        throw const DataFailure(
+          DataFailureCode.validation,
+          'That is more than is available to allocate this month.',
+        );
+      }
+    }
+    if (amount.amount == 0) {
+      alloc.remove(categoryId);
+    } else {
+      alloc[categoryId] = amount.amount;
+    }
+  }
+
+  @override
+  Future<void> setMode({
+    required DateTime month,
+    required BudgetMode mode,
+    Money? plannedIncome,
+  }) async {
+    modeCalls.add((month: month, mode: mode, planned: plannedIncome?.amount));
+    _guard();
+    final k = key(month);
+    if (mode == BudgetMode.planning &&
+        (plannedIncome == null || plannedIncome.amount < 0)) {
+      throw const DataFailure(
+        DataFailureCode.validation,
+        'Enter the income you expect, as a whole number of RWF.',
+      );
+    }
+    created.add(k);
+    modes[k] = mode;
+    planned[k] = mode == BudgetMode.planning ? plannedIncome!.amount : null;
+  }
+}
+
 /// A connection the test can switch on and off.
 class FakeConnectivity implements ConnectivityMonitor {
   bool online = true;
@@ -950,6 +1196,7 @@ class LedgerFixture {
     transactions = FakeTransactionsRepository(ledger);
     reconciliation = FakeReconciliationRepository(ledger);
     imports = FakeImportRepository(ledger);
+    budgets = FakeBudgetRepository(ledger);
   }
 
   final ledger = FakeLedger();
@@ -957,6 +1204,7 @@ class LedgerFixture {
   late final FakeTransactionsRepository transactions;
   late final FakeReconciliationRepository reconciliation;
   late final FakeImportRepository imports;
+  late final FakeBudgetRepository budgets;
   final picker = FakeCsvFilePicker();
   final connectivity = FakeConnectivity();
   final outboxStore = InMemoryOutboxStore();

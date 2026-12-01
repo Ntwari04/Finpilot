@@ -79,6 +79,23 @@ const _known = <String, DataFailure>{
     DataFailureCode.conflict,
     'That reference has already been used.',
   ),
+  'BUDGET_OVER_ALLOCATED': DataFailure(
+    DataFailureCode.validation,
+    'That is more than is available to allocate this month.',
+  ),
+  'PLANNED_INCOME_REQUIRED': DataFailure(
+    DataFailureCode.validation,
+    'Enter the income you expect, as a whole number of RWF.',
+  ),
+  'INVALID_BUDGET_MODE': DataFailure(
+    DataFailureCode.validation,
+    'That budget mode is not available.',
+  ),
+  'INVALID_MONTH': DataFailure(DataFailureCode.validation, 'Choose a month.'),
+  'CATEGORY_NOT_ALLOWED_FOR_TYPE': DataFailure(
+    DataFailureCode.validation,
+    'Transfers and balance adjustments do not have a category.',
+  ),
   'IMPORT_HAS_INVALID_ROWS': DataFailure(
     DataFailureCode.validation,
     'Some rows cannot be imported. Review them and confirm to import the rest.',

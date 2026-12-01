@@ -40,6 +40,10 @@ abstract class TransactionsRepository {
     required String reason,
   });
 
+  /// Changes the category of an entry (or clears it with null). The ledger is not edited: the change is added to
+  /// a history, and budgets use the latest one.
+  Future<void> setCategory({required String transactionId, String? categoryId});
+
   /// System categories plus the user's own.
   Future<List<Category>> categories();
 }

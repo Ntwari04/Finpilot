@@ -50,6 +50,7 @@ Do not manually re-run individual migration statements against a database where 
 10. `010_ledger_entries_view.sql` (read model for the activity list)
 11. `011_reverse_transfer_and_profile_backfill.sql` (atomic transfer reversal; profile backfill)
 12. `012_csv_import.sql` (CSV statement import)
+13. `013_budgets_and_categories.sql` (category changes, monthly budgets and allocations)
 
 ## Important implementation notes
 
@@ -133,7 +134,7 @@ preview_reconciliation(               -- read-only
 
 | What | How |
 |---|---|
-| pgTAP tests (`supabase/tests/database/*.test.sql`: 370 assertions covering ledger maths, idempotency, reconciliation, RLS, grants, append-only, cross-user isolation, overdraft flag, account deletion, reconciliation preview, ledger_entries view, transfer reversal, profile backfill) | `supabase test db` (CI does this) |
+| pgTAP tests (`supabase/tests/database/*.test.sql`: 522 assertions covering budgets, category history, ledger maths, idempotency, reconciliation, RLS, grants, append-only, cross-user isolation, overdraft flag, account deletion, reconciliation preview, ledger_entries view, transfer reversal, profile backfill) | `supabase test db` (CI does this) |
 | Concurrency checks (`supabase/tests/concurrency.sh`: parallel replays, transfers, posting vs reconciliation) | `DATABASE_URL=... bash supabase/tests/concurrency.sh` |
 | Inspection queries (not a test) | `scripts/verification.sql`, run manually in Studio or psql |
 | Quick local loop without the Supabase CLI | `bash scripts/run-db-tests.sh` (Docker only; uses a tiny pgTAP-compatible shim and an auth stub, so CI remains the authority) |
@@ -191,3 +192,15 @@ The pgTAP files count rows only for their own test users (by id), never whole ta
 - **Dry run:** `p_dry_run = true` returns the same report without writing anything (no batch, no operation log), which is what the app's review step uses.
 - **History:** `import_batches` (file name, SHA-256 of the file, counts) is append-only and readable by its owner only; each imported transaction carries `import_batch_id`. A batch that only reports duplicates is still recorded. Importing is blocked while account deletion is pending (even a duplicates-only batch), but a dry run still works.
 - **Not done:** categories are not assigned by import; file rows can only become income or expense (a fee or interest line is imported as an expense or income); `csv_statement` stays unused as a reconciliation source until statement balances are imported and attributed to a batch.
+
+## Budgets and category changes
+
+Zero-based, monthly, whole RWF. The database computes every figure; the app never adds up transactions.
+
+- **Available to assign** is income actually received in the month (income and interest, less reversals of them). Transfers and balance adjustments are never income. In explicit `planning` mode the person types an expected income instead: a forecast that is stored on the budget, never counted as received and never touches a balance.
+- **Allocations** give a spending category an amount for a month (unique per budget and category, always above zero; setting 0 removes it). `set_budget_allocation` refuses raising the total beyond what is available (`BUDGET_OVER_ALLOCATED`), but lowering is always allowed, so a month that became over-assigned (income reversed, forecast lowered, mode switched) can always be fixed. The budget row is locked while checking.
+- **Spending** per category is expenses and fees less refunds; a reversal counts in the month and category of the entry it reverses. Months follow the profile's time zone. Transfers and adjustments are excluded.
+- **`get_budget_status(month)`** returns one jsonb document: mode, planned and received income, available, allocated, unallocated (negative when over-assigned), total and uncategorised spending, each allocated category with its spend, and spending in categories without an allocation.
+- **Category changes** are append-only (`transaction_category_changes`, ordered by an identity `seq`, not a timestamp, so two changes in the same instant still have a defined latest). The ledger row itself is never edited; the `ledger_entries` view shows the latest category and a reversal inherits its original's. `set_transaction_category` refuses transfer legs, adjustments and reversals (`CATEGORY_NOT_ALLOWED_FOR_TYPE`), a category of the wrong kind (`CATEGORY_TYPE_MISMATCH`) and unknown categories, does nothing if unchanged, and writes an audit entry.
+- Budget writes and category changes are blocked while account deletion is pending, like every other write; reading stays allowed.
+- **Not done yet:** recurring income and bills (so there is no automatic "expected" income), debts, savings goals, rollover of unspent money, category management (creating or renaming categories).

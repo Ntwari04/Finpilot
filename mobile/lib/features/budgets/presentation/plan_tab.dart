@@ -1,0 +1,393 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+
+import '../../../shared/money/money.dart';
+import '../../profile/presentation/profile_providers.dart';
+import '../../transactions/domain/ledger.dart';
+import '../../transactions/presentation/transactions_providers.dart';
+import '../domain/budget.dart';
+import 'budget_editors.dart';
+import 'budget_providers.dart';
+
+/// The monthly plan: what came in, where it is assigned, and how much of each category is used.
+class PlanTab extends ConsumerWidget {
+  const PlanTab({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final month = ref.watch(budgetMonthProvider);
+    final status = ref.watch(budgetStatusProvider(month));
+
+    return Column(
+      children: [
+        _MonthSelector(month: month),
+        Expanded(
+          child: status.when(
+            loading: () => const Center(
+              child: CircularProgressIndicator(semanticsLabel: 'Loading plan'),
+            ),
+            error: (_, _) => Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('The plan could not be loaded.'),
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(160, 48),
+                    ),
+                    onPressed: () => ref.invalidate(budgetStatusProvider),
+                    child: const Text('Try again'),
+                  ),
+                ],
+              ),
+            ),
+            data: (s) => RefreshIndicator(
+              onRefresh: () async {
+                ref.invalidate(budgetStatusProvider(month));
+                try {
+                  await ref.read(budgetStatusProvider(month).future);
+                } catch (_) {
+                  // The screen shows the error state itself; the refresh gesture just ends.
+                }
+              },
+              child: _PlanBody(status: s),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _MonthSelector extends ConsumerWidget {
+  const _MonthSelector({required this.month});
+
+  final DateTime month;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final notifier = ref.read(budgetMonthProvider.notifier);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      child: Row(
+        children: [
+          IconButton(
+            tooltip: 'Previous month',
+            icon: const Icon(Icons.chevron_left),
+            onPressed: notifier.previous,
+          ),
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text(
+                DateFormat.yMMMM().format(month),
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Next month',
+            icon: const Icon(Icons.chevron_right),
+            onPressed: notifier.next,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PlanBody extends ConsumerWidget {
+  const _PlanBody({required this.status});
+
+  final BudgetStatus status;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final readOnly = ref.watch(readOnlyProvider);
+
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+      children: [
+        _SummaryCard(status: status, readOnly: readOnly),
+        const SizedBox(height: 16),
+        Semantics(
+          header: true,
+          child: Text('Where it goes', style: theme.textTheme.titleMedium),
+        ),
+        const SizedBox(height: 8),
+        if (status.categories.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 8),
+            child: Text(
+              'Nothing is assigned yet. Add a category and decide how much of this month\'s money goes to it.',
+            ),
+          )
+        else
+          for (final c in status.categories)
+            _CategoryTile(category: c, status: status, readOnly: readOnly),
+        if (status.unbudgeted.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Semantics(
+            header: true,
+            child: Text(
+              'Spent without a budget',
+              style: theme.textTheme.titleMedium,
+            ),
+          ),
+          for (final u in status.unbudgeted)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(u.name),
+              subtitle: const Text('No money set aside for this category'),
+              trailing: Text(u.spent.format()),
+              onTap: readOnly
+                  ? null
+                  : () => showAllocationEditor(
+                      context,
+                      ref,
+                      status: status,
+                      categoryId: u.categoryId,
+                      categoryName: u.name,
+                      current: Money.zero,
+                    ),
+            ),
+        ],
+        if (status.uncategorisedSpent.amount != 0) ...[
+          const SizedBox(height: 16),
+          Card(
+            child: ListTile(
+              title: const Text('Uncategorised spending'),
+              subtitle: const Text(
+                'Open an entry in Activity and choose its category to see where it went.',
+              ),
+              trailing: Text(status.uncategorisedSpent.format()),
+            ),
+          ),
+        ],
+        const SizedBox(height: 16),
+        Text(
+          'Total spent this month: ${status.totalSpent.format()}',
+          style: theme.textTheme.bodySmall,
+        ),
+      ],
+    );
+  }
+}
+
+class _SummaryCard extends ConsumerWidget {
+  const _SummaryCard({required this.status, required this.readOnly});
+
+  final BudgetStatus status;
+  final bool readOnly;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final left = status.unallocated;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (status.isPlanning) ...[
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.tertiaryContainer,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  'Planning with an expected income of ${status.plannedIncome?.format() ?? Money.zero.format()}. '
+                  'This is a forecast, not money you have. It is not counted as received.',
+                  style: TextStyle(
+                    color: theme.colorScheme.onTertiaryContainer,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
+            _Line('Received this month', status.receivedIncome.format()),
+            const SizedBox(height: 4),
+            _Line('Assigned to categories', status.allocated.format()),
+            const Divider(height: 24),
+            Semantics(
+              liveRegion: true,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    left.isNegative ? 'Over-assigned by' : 'Left to assign',
+                    style: theme.textTheme.titleMedium,
+                  ),
+                  Text(
+                    Money(left.amount.abs()).format(),
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: left.isNegative ? theme.colorScheme.error : null,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (left.isNegative)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  status.isPlanning
+                      ? 'More is assigned than the expected income. Lower a category or raise the expected income.'
+                      : 'More is assigned than has been received. Lower a category; you cannot raise one until it fits.',
+                  style: theme.textTheme.bodySmall,
+                ),
+              )
+            else if (!status.isPlanning && status.receivedIncome.amount == 0)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  'Nothing has been received this month yet. Assign money once income arrives, or plan with an expected income.',
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: status.isPlanning
+                  ? TextButton(
+                      onPressed: readOnly
+                          ? null
+                          : () => switchToReceivedIncome(context, ref, status),
+                      child: const Text('Use received income instead'),
+                    )
+                  : TextButton(
+                      onPressed: readOnly
+                          ? null
+                          : () => showPlanningEditor(context, ref, status),
+                      child: const Text('Plan with expected income'),
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Line extends StatelessWidget {
+  const _Line(this.label, this.value);
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    children: [
+      Flexible(child: Text(label)),
+      Text(value),
+    ],
+  );
+}
+
+class _CategoryTile extends ConsumerWidget {
+  const _CategoryTile({
+    required this.category,
+    required this.status,
+    required this.readOnly,
+  });
+
+  final BudgetCategory category;
+  final BudgetStatus status;
+  final bool readOnly;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final remaining = category.remaining;
+    final over = category.overspent;
+
+    return InkWell(
+      onTap: readOnly
+          ? null
+          : () => showAllocationEditor(
+              context,
+              ref,
+              status: status,
+              categoryId: category.categoryId,
+              categoryName: category.name,
+              current: category.allocated,
+            ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(category.name, style: theme.textTheme.titleSmall),
+                ),
+                Text(
+                  over
+                      ? '${Money(remaining.amount.abs()).format()} over'
+                      : '${remaining.format()} left',
+                  style: TextStyle(
+                    color: over ? theme.colorScheme.error : null,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Semantics(
+              label:
+                  '${category.spent.format()} of ${category.allocated.format()} used',
+              excludeSemantics: true,
+              child: LinearProgressIndicator(
+                value: category.usedFraction,
+                minHeight: 8,
+                borderRadius: BorderRadius.circular(4),
+                color: over ? theme.colorScheme.error : null,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${category.spent.format()} of ${category.allocated.format()}',
+              style: theme.textTheme.bodySmall,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The "Add category" button on the Plan tab.
+class PlanFab extends ConsumerWidget {
+  const PlanFab({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final readOnly = ref.watch(readOnlyProvider);
+    return FloatingActionButton.extended(
+      onPressed: readOnly ? null : () => showAddCategorySheet(context, ref),
+      icon: const Icon(Icons.add),
+      label: const Text('Add category'),
+    );
+  }
+}
+
+/// Expense categories a budget can use.
+List<Category> expenseCategories(List<Category> all) => [
+  for (final c in all)
+    if (c.kind == CategoryKind.expense) c,
+];
+
+/// Re-reads everything that depends on categories, income and spending.
+void refreshBudgets(WidgetRef ref) {
+  ref.invalidate(budgetStatusProvider);
+  ref.invalidate(categoriesProvider);
+}
