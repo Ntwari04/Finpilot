@@ -1,6 +1,6 @@
 # FinPilot mobile
 
-Flutter app (Android-first, iOS-compatible architecture). Phases 1 and 2 plus the first part of phase 3: sign-up, sign-in, password reset, onboarding, settings with sign-out and account deletion, accounts, transactions, transfers, reversals, balances, and balance checks (reconciliation). CSV import, the offline queue, budgets and the AI manager come later.
+Flutter app (Android-first, iOS-compatible architecture). Phases 1 and 2 plus most of phase 3: sign-up, sign-in, password reset, onboarding, settings with sign-out and account deletion, accounts, transactions, transfers, reversals, balances, balance checks (reconciliation) and CSV statement import. The offline queue, budgets and the AI manager come later.
 
 ## Run against a local Supabase
 
@@ -56,6 +56,7 @@ lib/
     accounts/    list, add, detail (balance, history), archive
     transactions/ activity list (keyset paging), add transaction, transfer, reverse
     reconciliation/ check balance (enter, review, confirm), balance-check history
+    imports/     CSV parsing and column mapping (pure, tested), import flow, import history
     settings/    sign out, delete account, pending-deletion banner
 test/         unit, widget and whole-app flow tests against in-memory fakes
 ```
@@ -73,4 +74,8 @@ Screens depend on repository interfaces, never on Supabase directly; `main()` wi
 - **History is never edited.** "Reverse this entry" adds a linked reversal (reason required). A transfer is reversed as a whole (both sides together); a single leg is never offered for reversal.
 - **Read-only while deletion is pending:** add and reverse buttons are disabled (the database also refuses).
 - **Balance checks never change the ledger unseen.** "Check balance" is three steps: enter the balance you can see (a minus sign is allowed for overdrawn accounts), review the comparison (FinPilot's balance, yours, the difference, in words: the adjustment is recorded on its own and is not income or spending), then confirm. The confirmation carries the balance that was shown; if the account changed in between, the database refuses (`BALANCE_CHANGED`), nothing is recorded, and the screen shows a refreshed comparison to review again. A retry after a dropped connection reuses the same operation id, so a check is recorded once. A matching balance can be recorded as a check with no adjustment. The history lists every check with its source, reference and what FinPilot had calculated. Only "checked by you" is offered today; statement and provider sources arrive later, and SMS is never accepted.
-- **Not yet done**: CSV import, offline queue, category management, localisation (strings are inline English) and password-reset deep-link handling.
+- **CSV import is review-first.** "Import statement" is four steps: choose the file, say which column is which (guessed from the headers and sample values; every choice can be changed), review exactly what would happen (rows ready, rows already in the account, rows that cannot be imported, money in and out), confirm. The review is a server dry run, so nothing is written until the confirmation. Rows already in the account are skipped and listed, never imported twice (a re-imported file or an overlapping statement is safe; two genuinely identical rows in one file both import). Rows that cannot be read are listed with their line number and reason, and are only skipped if the person ticks that they understand; otherwise the import button stays disabled. A retry after a dropped connection reuses the same operation id, so a file is imported once.
+- **Amounts are never guessed.** Whole francs only; thousands separators (comma or space), minus sign, brackets, trailing minus and an RWF prefix are understood; `1,500.00` is accepted but real decimals are refused, and so are formats that mean different amounts in different countries (`1.000` could be one or one thousand), because a wrong guess would be a thousand-fold error. Dates are checked against the real calendar (no 31 February), the chosen day/month order, and the range 2000 to tomorrow.
+- **File limits:** UTF-8 text only (the app says how to re-save a spreadsheet as "CSV UTF-8"), 2 MB, 2,000 rows. Comma, semicolon and tab files are detected. A header row is optional.
+- **Import history** lists each file with how many rows were imported and how many were already there. Rows the app could not read are shown on the review and result screens but are not sent to the server, so they are not counted in the history.
+- **Not yet done**: category assignment during import, fee/interest/refund detection, offline queue, category management, localisation (strings are inline English) and password-reset deep-link handling.

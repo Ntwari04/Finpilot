@@ -177,6 +177,10 @@ class _Menu extends ConsumerWidget {
       tooltip: 'Account options',
       onSelected: (value) {
         switch (value) {
+          case 'import':
+            context.push(Routes.importStatement(account.id));
+          case 'imports':
+            context.push(Routes.imports(account.id));
           case 'reconcile':
             context.push(Routes.reconcile(account.id));
           case 'history':
@@ -186,6 +190,12 @@ class _Menu extends ConsumerWidget {
         }
       },
       itemBuilder: (_) => [
+        PopupMenuItem(
+          value: 'import',
+          enabled: !readOnly,
+          child: const Text('Import statement'),
+        ),
+        const PopupMenuItem(value: 'imports', child: Text('Imports')),
         PopupMenuItem(
           value: 'reconcile',
           enabled: !readOnly,

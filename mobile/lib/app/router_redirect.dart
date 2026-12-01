@@ -13,12 +13,16 @@ class Routes {
   static const settings = '/settings';
   static const accountNew = '/accounts/new';
   static const accountDetailPattern = '/accounts/:id';
+  static const importPattern = '/accounts/:id/import';
+  static const importsPattern = '/accounts/:id/imports';
   static const reconcilePattern = '/accounts/:id/reconcile';
   static const reconciliationsPattern = '/accounts/:id/reconciliations';
   static const transactionNewPath = '/transactions/new';
   static const transferNewPath = '/transfers/new';
 
   static String accountDetail(String id) => '/accounts/$id';
+  static String importStatement(String id) => '/accounts/$id/import';
+  static String imports(String id) => '/accounts/$id/imports';
   static String reconcile(String id) => '/accounts/$id/reconcile';
   static String reconciliations(String id) => '/accounts/$id/reconciliations';
 

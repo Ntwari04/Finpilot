@@ -79,6 +79,18 @@ const _known = <String, DataFailure>{
     DataFailureCode.conflict,
     'That reference has already been used.',
   ),
+  'IMPORT_HAS_INVALID_ROWS': DataFailure(
+    DataFailureCode.validation,
+    'Some rows cannot be imported. Review them and confirm to import the rest.',
+  ),
+  'IMPORT_TOO_MANY_ROWS': DataFailure(
+    DataFailureCode.validation,
+    'A file can have at most 2,000 rows. Split it and import the parts one at a time.',
+  ),
+  'IMPORT_EMPTY': DataFailure(
+    DataFailureCode.validation,
+    'There are no rows to import.',
+  ),
   'BALANCE_CHANGED': DataFailure(
     DataFailureCode.balanceChanged,
     'Your account changed while you were checking. Review the new comparison.',

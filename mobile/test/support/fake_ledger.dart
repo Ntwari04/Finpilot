@@ -1,6 +1,12 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:finpilot/core/errors/data_failure.dart';
 import 'package:finpilot/features/accounts/domain/account.dart';
 import 'package:finpilot/features/accounts/domain/accounts_repository.dart';
+import 'package:finpilot/features/imports/domain/csv_import.dart';
+import 'package:finpilot/features/imports/domain/import_models.dart';
+import 'package:finpilot/features/imports/presentation/import_providers.dart';
 import 'package:finpilot/features/reconciliation/domain/reconciliation.dart';
 import 'package:finpilot/features/transactions/domain/ledger.dart';
 import 'package:finpilot/features/transactions/domain/transactions_repository.dart';
@@ -676,16 +682,251 @@ class FakeReconciliationRepository implements ReconciliationRepository {
       ledger.historyFor(accountId);
 }
 
+/// A stand-in for the file dialog: hands back whatever the test queued.
+class FakeCsvFilePicker implements CsvFilePicker {
+  PickedCsv? next;
+  Object? error;
+  int calls = 0;
+
+  void queue(String name, String csv) =>
+      next = PickedCsv(name: name, bytes: Uint8List.fromList(utf8.encode(csv)));
+
+  @override
+  Future<PickedCsv?> pick() async {
+    calls++;
+    if (error != null) throw error!;
+    return next;
+  }
+}
+
+class ImportCommit {
+  ImportCommit(
+    this.operationId,
+    this.accountId,
+    this.fileName,
+    this.fileHash,
+    this.rows,
+    this.allowPartial,
+  );
+
+  final String operationId;
+  final String accountId;
+  final String fileName;
+  final String fileHash;
+  final List<ImportRow> rows;
+  final bool allowPartial;
+}
+
+/// Mirrors the server's import rules closely enough to test the screens: row validation, duplicate
+/// references (bank id, or a fingerprint with an occurrence count), partial import, idempotent retries.
+class FakeImportRepository implements ImportRepository {
+  FakeImportRepository(this.ledger);
+
+  final FakeLedger ledger;
+  final Set<String> _references = {};
+  final Map<String, ({String fingerprint, ImportReport report})> _operations =
+      {};
+  final List<ImportBatch> batches = [];
+  final Map<String, String> _batchAccount = {};
+  int _seq = 0;
+
+  /// Rows the server should refuse even though the app thought they were fine.
+  final Map<int, String> forceReject = {};
+
+  final List<({String accountId, int rowCount})> dryRunCalls = [];
+  final List<ImportCommit> commitCalls = [];
+  bool failHistory = false;
+  bool failPrevious = false;
+
+  ({List<ImportRow> valid, List<int> duplicates, List<RejectedRow> rejected})
+  _classify(String accountId, List<ImportRow> rows) {
+    final seen = <String, int>{};
+    final valid = <ImportRow>[];
+    final duplicates = <int>[];
+    final rejected = <RejectedRow>[];
+    for (final r in rows) {
+      final forced = forceReject[r.row];
+      if (forced != null) {
+        rejected.add(RejectedRow(row: r.row, reason: forced));
+        continue;
+      }
+      String ref;
+      if (r.externalId != null) {
+        ref = 'id:$accountId:${r.externalId}';
+        if (seen.containsKey(ref)) {
+          duplicates.add(r.row);
+          continue;
+        }
+        seen[ref] = 1;
+      } else {
+        final key =
+            '$accountId|${r.isoDate}|${r.type.dbValue}|${r.amount.amount}|${(r.description ?? '').toLowerCase().replaceAll(RegExp(r'\s+'), ' ').trim()}';
+        final occurrence = (seen[key] ?? 0) + 1;
+        seen[key] = occurrence;
+        ref = 'fp:$key|$occurrence';
+      }
+      if (_references.contains(ref)) {
+        duplicates.add(r.row);
+        continue;
+      }
+      valid.add(r);
+      _pendingRefs[r.row] = ref;
+    }
+    return (valid: valid, duplicates: duplicates, rejected: rejected);
+  }
+
+  final Map<int, String> _pendingRefs = {};
+
+  @override
+  Future<ImportReport> dryRun({
+    required String accountId,
+    required String fileName,
+    required String fileHash,
+    required List<ImportRow> rows,
+  }) async {
+    dryRunCalls.add((accountId: accountId, rowCount: rows.length));
+    if (ledger.failReads) {
+      throw const DataFailure(
+        DataFailureCode.network,
+        'Cannot reach FinPilot. Check your connection and try again.',
+      );
+    }
+    final c = _classify(accountId, rows);
+    return ImportReport(
+      dryRun: true,
+      imported: c.valid.length,
+      duplicates: c.duplicates,
+      rejected: c.rejected,
+    );
+  }
+
+  @override
+  Future<ImportReport> commit({
+    required String operationId,
+    required String accountId,
+    required String fileName,
+    required String fileHash,
+    required List<ImportRow> rows,
+    required bool allowPartial,
+  }) async {
+    commitCalls.add(
+      ImportCommit(
+        operationId,
+        accountId,
+        fileName,
+        fileHash,
+        rows,
+        allowPartial,
+      ),
+    );
+    if (ledger.nextWriteFailure != null) {
+      final f = ledger.nextWriteFailure!;
+      ledger.nextWriteFailure = null;
+      throw f;
+    }
+    final fingerprint =
+        '$accountId|$fileName|$fileHash|$allowPartial|${rows.map((r) => r.toJson()).join(';')}';
+    final existing = _operations[operationId];
+    if (existing != null) {
+      if (existing.fingerprint != fingerprint) {
+        throw const DataFailure(
+          DataFailureCode.idempotencyReused,
+          'This entry may already have been saved. Check Activity before trying again.',
+        );
+      }
+      return existing.report;
+    }
+    final c = _classify(accountId, rows);
+    if (c.rejected.isNotEmpty && !allowPartial) {
+      throw const DataFailure(
+        DataFailureCode.validation,
+        'Some rows cannot be imported. Review them and confirm to import the rest.',
+      );
+    }
+    final batchId = 'batch-${(++_seq).toString().padLeft(4, '0')}';
+    for (final r in c.valid) {
+      _references.add(_pendingRefs[r.row]!);
+      ledger.seedEntry(
+        accountId,
+        r.type == ImportRowType.income
+            ? TransactionType.income
+            : TransactionType.expense,
+        r.amount.amount,
+        DateTime(r.date.year, r.date.month, r.date.day, 12),
+        description: r.description,
+      );
+    }
+    batches.insert(
+      0,
+      ImportBatch(
+        id: batchId,
+        fileName: fileName,
+        totalRows: rows.length,
+        importedCount: c.valid.length,
+        duplicateCount: c.duplicates.length,
+        rejectedCount: c.rejected.length,
+        createdAt: DateTime.now(),
+      ),
+    );
+    _batchAccount[batchId] = accountId;
+    _fileHashes[batchId] = fileHash;
+    final report = ImportReport(
+      dryRun: false,
+      imported: c.valid.length,
+      duplicates: c.duplicates,
+      rejected: c.rejected,
+      batchId: batchId,
+    );
+    _operations[operationId] = (fingerprint: fingerprint, report: report);
+    return report;
+  }
+
+  final Map<String, String> _fileHashes = {};
+
+  @override
+  Future<List<ImportBatch>> history(String accountId) async {
+    if (failHistory || ledger.failReads) {
+      throw const DataFailure(
+        DataFailureCode.network,
+        'Cannot reach FinPilot. Check your connection and try again.',
+      );
+    }
+    return batches.where((b) => _batchAccount[b.id] == accountId).toList();
+  }
+
+  @override
+  Future<ImportBatch?> previousImport({
+    required String accountId,
+    required String fileHash,
+  }) async {
+    if (failPrevious) {
+      throw const DataFailure(
+        DataFailureCode.network,
+        'Cannot reach FinPilot. Check your connection and try again.',
+      );
+    }
+    for (final b in batches) {
+      if (_batchAccount[b.id] == accountId && _fileHashes[b.id] == fileHash) {
+        return b;
+      }
+    }
+    return null;
+  }
+}
+
 /// A ledger plus all repositories wired to it.
 class LedgerFixture {
   LedgerFixture() {
     accounts = FakeAccountsRepository(ledger);
     transactions = FakeTransactionsRepository(ledger);
     reconciliation = FakeReconciliationRepository(ledger);
+    imports = FakeImportRepository(ledger);
   }
 
   final ledger = FakeLedger();
   late final FakeAccountsRepository accounts;
   late final FakeTransactionsRepository transactions;
   late final FakeReconciliationRepository reconciliation;
+  late final FakeImportRepository imports;
+  final picker = FakeCsvFilePicker();
 }

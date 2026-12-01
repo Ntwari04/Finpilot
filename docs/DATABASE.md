@@ -49,6 +49,7 @@ Do not manually re-run individual migration statements against a database where 
 9. `009_reconcile_preview_and_confirm.sql` (reconciliation preview and confirm)
 10. `010_ledger_entries_view.sql` (read model for the activity list)
 11. `011_reverse_transfer_and_profile_backfill.sql` (atomic transfer reversal; profile backfill)
+12. `012_csv_import.sql` (CSV statement import)
 
 ## Important implementation notes
 
@@ -132,7 +133,7 @@ preview_reconciliation(               -- read-only
 
 | What | How |
 |---|---|
-| pgTAP tests (`supabase/tests/database/*.test.sql`: 295 assertions covering ledger maths, idempotency, reconciliation, RLS, grants, append-only, cross-user isolation, overdraft flag, account deletion, reconciliation preview, ledger_entries view, transfer reversal, profile backfill) | `supabase test db` (CI does this) |
+| pgTAP tests (`supabase/tests/database/*.test.sql`: 370 assertions covering ledger maths, idempotency, reconciliation, RLS, grants, append-only, cross-user isolation, overdraft flag, account deletion, reconciliation preview, ledger_entries view, transfer reversal, profile backfill) | `supabase test db` (CI does this) |
 | Concurrency checks (`supabase/tests/concurrency.sh`: parallel replays, transfers, posting vs reconciliation) | `DATABASE_URL=... bash supabase/tests/concurrency.sh` |
 | Inspection queries (not a test) | `scripts/verification.sql`, run manually in Studio or psql |
 | Quick local loop without the Supabase CLI | `bash scripts/run-db-tests.sh` (Docker only; uses a tiny pgTAP-compatible shim and an auth stub, so CI remains the authority) |
@@ -178,3 +179,15 @@ The view is read-only for clients (it joins several tables, so it is not updatab
 ## Tests must not depend on an empty database
 
 The pgTAP files count rows only for their own test users (by id), never whole tables. A long-lived local database accumulates users from integration runs, and a test that counted all profiles or users would then fail for reasons unrelated to the code. Keep that rule when adding tests.
+
+## CSV import
+
+`import_csv_batch(operation_id, account_id, file_name, file_hash, rows jsonb, allow_partial, dry_run)` is the only client-reachable way to create `source = 'csv'` transactions (`post_transaction` still refuses it). The app parses the file and maps the columns; the server then validates every row again and never trusts the client's parsing.
+
+- **Rows:** `{row, date: 'YYYY-MM-DD', amount (positive whole francs), type: income|expense|refund|fee|interest, description?, external_id?}`. At most 2,000 rows per call. Dates run from 2000-01-01 to tomorrow and are stored at midday in the profile's time zone.
+- **Duplicates:** a bank-supplied `external_id` is the reference (`csvid:<account>:<id>`); without one the reference is a fingerprint of account, date, type, amount and normalised description (case and spacing ignored) plus the **occurrence number within the file**. So two identical rows in one file (two coffees) both import, while re-importing a file, or an overlapping statement, skips what is already there. `(user_id, source, source_reference)` is unique, so the database also enforces it. Duplicates are returned as a list of row numbers, never silently dropped. A duplicate cannot be forced in.
+- **Rejected rows:** reported with a reason code (`invalid_amount`, `invalid_type`, `invalid_date`, `invalid_row`, `description_too_long`, `external_id_too_long`). Without `allow_partial` any rejected row refuses the whole import (`IMPORT_HAS_INVALID_ROWS`) and nothing is written; with it the valid rows import and the rest are reported.
+- **Atomic and idempotent:** one transaction per batch; the account row is locked like every other write; the result is stored in `operation_log.result`, so a retry with the same operation id returns the original report, and the same id with different rows is `IDEMPOTENCY_KEY_REUSED`.
+- **Dry run:** `p_dry_run = true` returns the same report without writing anything (no batch, no operation log), which is what the app's review step uses.
+- **History:** `import_batches` (file name, SHA-256 of the file, counts) is append-only and readable by its owner only; each imported transaction carries `import_batch_id`. A batch that only reports duplicates is still recorded. Importing is blocked while account deletion is pending (even a duplicates-only batch), but a dry run still works.
+- **Not done:** categories are not assigned by import; file rows can only become income or expense (a fee or interest line is imported as an expense or income); `csv_statement` stays unused as a reconciliation source until statement balances are imported and attributed to a batch.

@@ -1,6 +1,7 @@
 import 'package:finpilot/app/app.dart';
 import 'package:finpilot/features/accounts/presentation/accounts_providers.dart';
 import 'package:finpilot/features/auth/presentation/auth_providers.dart';
+import 'package:finpilot/features/imports/presentation/import_providers.dart';
 import 'package:finpilot/features/profile/presentation/profile_providers.dart';
 import 'package:finpilot/features/reconciliation/presentation/reconciliation_providers.dart';
 import 'package:finpilot/features/transactions/presentation/transactions_providers.dart';
@@ -33,6 +34,8 @@ Future<void> pumpApp(
         reconciliationRepositoryProvider.overrideWithValue(
           fixture.reconciliation,
         ),
+        importRepositoryProvider.overrideWithValue(fixture.imports),
+        csvFilePickerProvider.overrideWithValue(fixture.picker),
       ],
       child: const FinPilotApp(),
     ),

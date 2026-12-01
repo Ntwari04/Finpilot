@@ -8,11 +8,17 @@
 @Tags(['integration'])
 library;
 
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:finpilot/core/errors/data_failure.dart';
 import 'package:finpilot/features/accounts/data/supabase_accounts_repository.dart';
 import 'package:finpilot/features/accounts/domain/account.dart';
 import 'package:finpilot/features/auth/data/supabase_auth_repository.dart';
 import 'package:finpilot/features/auth/domain/auth_repository.dart';
+import 'package:finpilot/features/imports/data/supabase_import_repository.dart';
+import 'package:finpilot/features/imports/domain/csv_import.dart';
+import 'package:finpilot/features/imports/domain/import_models.dart';
 import 'package:finpilot/features/profile/data/supabase_profile_repository.dart';
 import 'package:finpilot/features/profile/domain/profile_repository.dart';
 import 'package:finpilot/features/reconciliation/data/supabase_reconciliation_repository.dart';
@@ -48,6 +54,7 @@ class _Session {
     accounts = SupabaseAccountsRepository(client);
     tx = SupabaseTransactionsRepository(client);
     recon = SupabaseReconciliationRepository(client);
+    imports = SupabaseImportRepository(client);
   }
 
   late final String email;
@@ -57,6 +64,7 @@ class _Session {
   late final SupabaseAccountsRepository accounts;
   late final SupabaseTransactionsRepository tx;
   late final SupabaseReconciliationRepository recon;
+  late final SupabaseImportRepository imports;
 
   Future<Account> account(String name) async =>
       (await accounts.list()).firstWhere((a) => a.name == name);
@@ -1038,6 +1046,463 @@ void main() {
     );
   });
 
+  group('CSV import against the real database', () {
+    late Account acct;
+    const statement =
+        'Date,Description,Amount,Reference\n'
+        '2026-11-01,Salary,500000,S-1\n'
+        '2026-11-03,Market,-12500,\n'
+        '2026-11-03,Market,-12500,\n'
+        '2026-11-05,Airtime,-2000,S-4\n';
+    final file = Uint8List.fromList(utf8.encode(statement));
+    final hash = sha256Hex(file);
+    final firstOp = _uuid.v4();
+
+    ParsedRows parse(String csv) {
+      final doc = parseCsvBytes(Uint8List.fromList(utf8.encode(csv)));
+      return parseRows(doc, guessMapping(doc));
+    }
+
+    test('a dry run reports what would happen and writes nothing', () async {
+      final id = await a.accounts.create(
+        name: 'Imports',
+        type: AccountType.bank,
+        openingBalance: const Money(100000),
+      );
+      acct = await a.account('Imports');
+      final parsed = parse(statement);
+      expect(parsed.issues, isEmpty);
+      expect(parsed.rows, hasLength(4));
+
+      final report = await a.imports.dryRun(
+        accountId: id,
+        fileName: 'november.csv',
+        fileHash: hash,
+        rows: parsed.rows,
+      );
+
+      expect(report.dryRun, isTrue);
+      expect(report.imported, 4);
+      expect(report.duplicates, isEmpty);
+      expect(report.rejected, isEmpty);
+      expect(report.batchId, isNull);
+      expect((await a.account('Imports')).balance, const Money(100000));
+      expect(await a.imports.history(id), isEmpty);
+      expect(
+        await a.imports.previousImport(accountId: id, fileHash: hash),
+        isNull,
+      );
+    });
+
+    test(
+      'committing imports every row, including two identical ones, and updates the balance',
+      () async {
+        final parsed = parse(statement);
+        final report = await a.imports.commit(
+          operationId: firstOp,
+          accountId: acct.id,
+          fileName: 'november.csv',
+          fileHash: hash,
+          rows: parsed.rows,
+          allowPartial: false,
+        );
+
+        expect(report.imported, 4);
+        expect(report.batchId, isNotNull);
+        expect(
+          (await a.account('Imports')).balance,
+          const Money(100000 + 500000 - 12500 - 12500 - 2000),
+        );
+
+        final entries = (await a.tx.page(
+          accountId: acct.id,
+          limit: 20,
+        )).entries;
+        expect(entries, hasLength(4));
+        expect(
+          entries.where((e) => e.description == 'Market'),
+          hasLength(2),
+          reason: 'two genuine purchases are both kept',
+        );
+        final salary = entries.firstWhere((e) => e.description == 'Salary');
+        expect(salary.signedAmount, const Money(500000));
+        expect(salary.type, TransactionType.income);
+        // Dated at midday in Kigali (UTC+2), on the date in the file.
+        expect(salary.date.toUtc(), DateTime.utc(2026, 11, 1, 10));
+      },
+    );
+
+    test(
+      'the batch is recorded and the file is recognised afterwards',
+      () async {
+        final history = await a.imports.history(acct.id);
+        expect(history, hasLength(1));
+        expect(history.single.fileName, 'november.csv');
+        expect(history.single.totalRows, 4);
+        expect(history.single.importedCount, 4);
+        expect(history.single.duplicateCount, 0);
+        expect(history.single.rejectedCount, 0);
+
+        final previous = await a.imports.previousImport(
+          accountId: acct.id,
+          fileHash: hash,
+        );
+        expect(previous?.id, history.single.id);
+        expect(
+          await a.imports.previousImport(
+            accountId: acct.id,
+            fileHash: sha256Hex(Uint8List.fromList([1, 2, 3])),
+          ),
+          isNull,
+        );
+      },
+    );
+
+    test(
+      'repeating the same request returns the original report and imports nothing more',
+      () async {
+        final parsed = parse(statement);
+        final again = await a.imports.commit(
+          operationId: firstOp,
+          accountId: acct.id,
+          fileName: 'november.csv',
+          fileHash: hash,
+          rows: parsed.rows,
+          allowPartial: false,
+        );
+        expect(again.imported, 4);
+        expect(await a.imports.history(acct.id), hasLength(1));
+        expect(
+          (await a.tx.page(accountId: acct.id, limit: 20)).entries,
+          hasLength(4),
+        );
+      },
+    );
+
+    test('the same operation id with different rows is refused', () async {
+      await expectLater(
+        a.imports.commit(
+          operationId: firstOp,
+          accountId: acct.id,
+          fileName: 'november.csv',
+          fileHash: hash,
+          rows: parse('Date,Amount\n2026-11-01,5\n').rows,
+          allowPartial: false,
+        ),
+        throwsA(_failure(DataFailureCode.idempotencyReused)),
+      );
+    });
+
+    test(
+      'importing the same file again with a new request skips every row and lists them',
+      () async {
+        final parsed = parse(statement);
+        final dry = await a.imports.dryRun(
+          accountId: acct.id,
+          fileName: 'november.csv',
+          fileHash: hash,
+          rows: parsed.rows,
+        );
+        expect(dry.imported, 0);
+        expect(dry.duplicates, [
+          2,
+          3,
+          4,
+          5,
+        ], reason: 'every row is reported, none silently dropped');
+
+        final report = await a.imports.commit(
+          operationId: _uuid.v4(),
+          accountId: acct.id,
+          fileName: 'november.csv',
+          fileHash: hash,
+          rows: parsed.rows,
+          allowPartial: false,
+        );
+        expect(report.imported, 0);
+        expect(report.duplicates, [2, 3, 4, 5]);
+        expect(
+          (await a.tx.page(accountId: acct.id, limit: 20)).entries,
+          hasLength(4),
+        );
+        expect(
+          (await a.account('Imports')).balance,
+          const Money(100000 + 500000 - 12500 - 12500 - 2000),
+        );
+        expect(
+          await a.imports.history(acct.id),
+          hasLength(2),
+          reason: 'the attempt is recorded',
+        );
+      },
+    );
+
+    test(
+      'an overlapping statement imports only what is new, recognising rows regardless of case and spacing',
+      () async {
+        final parsed = parse(
+          'Date,Description,Amount\n'
+          '2026-11-03,  market ,-12500\n'
+          '2026-11-03,MARKET,-12500\n'
+          '2026-11-03,Market,-12500\n'
+          '2026-11-09,Water bill,-8000\n',
+        );
+        final report = await a.imports.commit(
+          operationId: _uuid.v4(),
+          accountId: acct.id,
+          fileName: 'overlap.csv',
+          fileHash: sha256Hex(Uint8List.fromList(utf8.encode('overlap'))),
+          rows: parsed.rows,
+          allowPartial: false,
+        );
+        expect(report.duplicates, [
+          2,
+          3,
+        ], reason: 'the two markets already imported');
+        expect(
+          report.imported,
+          2,
+          reason: 'a third identical market and the water bill are new',
+        );
+        expect(
+          (await a.tx.page(accountId: acct.id, limit: 20)).entries.where(
+            (e) => e.description?.toLowerCase().trim() == 'market',
+          ),
+          hasLength(3),
+        );
+      },
+    );
+
+    test(
+      'a bank reference identifies a transaction: the same one twice in a file, or from earlier, is a duplicate',
+      () async {
+        final parsed = parse(
+          'Date,Description,Amount,Reference\n'
+          '2026-11-12,One,-100,ID-77\n'
+          '2026-11-13,Two,-200,ID-77\n'
+          '2026-11-14,Salary again,-300,S-1\n',
+        );
+        final report = await a.imports.commit(
+          operationId: _uuid.v4(),
+          accountId: acct.id,
+          fileName: 'ids.csv',
+          fileHash: sha256Hex(Uint8List.fromList(utf8.encode('ids'))),
+          rows: parsed.rows,
+          allowPartial: false,
+        );
+        expect(report.imported, 1);
+        expect(report.duplicates, [3, 4]);
+      },
+    );
+
+    test(
+      'the same bank reference in another account is a different transaction',
+      () async {
+        final otherId = await a.accounts.create(
+          name: 'Imports 2',
+          type: AccountType.cash,
+          openingBalance: Money.zero,
+        );
+        final report = await a.imports.commit(
+          operationId: _uuid.v4(),
+          accountId: otherId,
+          fileName: 'ids2.csv',
+          fileHash: sha256Hex(Uint8List.fromList(utf8.encode('ids2'))),
+          rows: parse(
+            'Date,Description,Amount,Reference\n2026-11-12,One,100,ID-77\n',
+          ).rows,
+          allowPartial: false,
+        );
+        expect(report.imported, 1);
+      },
+    );
+
+    test(
+      'the server re-checks every row: invalid ones are reported, refused without consent, and skipped with it',
+      () async {
+        final rows = [
+          ImportRow(
+            row: 2,
+            date: DateTime(2026, 11, 20),
+            amount: const Money(9000),
+            type: ImportRowType.income,
+            description: 'good',
+          ),
+          ImportRow(
+            row: 3,
+            date: DateTime(2026, 11, 20),
+            amount: Money.zero,
+            type: ImportRowType.income,
+            description: 'zero',
+          ),
+          ImportRow(
+            row: 4,
+            date: DateTime(1999, 1, 1),
+            amount: const Money(5),
+            type: ImportRowType.expense,
+            description: 'ancient',
+          ),
+        ];
+        final before = (await a.tx.page(
+          accountId: acct.id,
+          limit: 50,
+        )).entries.length;
+
+        final dry = await a.imports.dryRun(
+          accountId: acct.id,
+          fileName: 'mixed.csv',
+          fileHash: sha256Hex(Uint8List.fromList(utf8.encode('mixed'))),
+          rows: rows,
+        );
+        expect(dry.imported, 1);
+        expect(dry.rejected.map((r) => (r.row, r.reason)), [
+          (3, 'invalid_amount'),
+          (4, 'invalid_date'),
+        ]);
+
+        await expectLater(
+          a.imports.commit(
+            operationId: _uuid.v4(),
+            accountId: acct.id,
+            fileName: 'mixed.csv',
+            fileHash: sha256Hex(Uint8List.fromList(utf8.encode('mixed'))),
+            rows: rows,
+            allowPartial: false,
+          ),
+          throwsA(_failure(DataFailureCode.validation)),
+        );
+        expect(
+          (await a.tx.page(accountId: acct.id, limit: 50)).entries,
+          hasLength(before),
+          reason: 'refused means nothing was written, not even the good row',
+        );
+
+        final report = await a.imports.commit(
+          operationId: _uuid.v4(),
+          accountId: acct.id,
+          fileName: 'mixed.csv',
+          fileHash: sha256Hex(Uint8List.fromList(utf8.encode('mixed'))),
+          rows: rows,
+          allowPartial: true,
+        );
+        expect(report.imported, 1);
+        expect(report.rejected, hasLength(2));
+        expect((await a.imports.history(acct.id)).first.rejectedCount, 2);
+      },
+    );
+
+    test(
+      'more than 2,000 rows is refused, and an empty import is refused',
+      () async {
+        final many = [
+          for (var i = 0; i < 2001; i++)
+            ImportRow(
+              row: i + 2,
+              date: DateTime(2026, 11, 1),
+              amount: Money(i + 1),
+              type: ImportRowType.income,
+            ),
+        ];
+        await expectLater(
+          a.imports.dryRun(
+            accountId: acct.id,
+            fileName: 'big.csv',
+            fileHash: hash,
+            rows: many,
+          ),
+          throwsA(
+            _failure(
+              DataFailureCode.validation,
+            ).having((f) => f.message, 'message', contains('2,000')),
+          ),
+        );
+        await expectLater(
+          a.imports.dryRun(
+            accountId: acct.id,
+            fileName: 'empty.csv',
+            fileHash: hash,
+            rows: const [],
+          ),
+          throwsA(_failure(DataFailureCode.validation)),
+        );
+      },
+    );
+
+    test(
+      'another user cannot import into this account or see its imports',
+      () async {
+        if (b.auth.currentUser == null) {
+          await b.auth.signUp(
+            email: b.email,
+            password: _password,
+            fullName: 'B',
+          );
+        }
+        final rows = parse(statement).rows;
+        await expectLater(
+          b.imports.dryRun(
+            accountId: acct.id,
+            fileName: 'x.csv',
+            fileHash: hash,
+            rows: rows,
+          ),
+          throwsA(_failure(DataFailureCode.notFound)),
+        );
+        await expectLater(
+          b.imports.commit(
+            operationId: _uuid.v4(),
+            accountId: acct.id,
+            fileName: 'x.csv',
+            fileHash: hash,
+            rows: rows,
+            allowPartial: false,
+          ),
+          throwsA(_failure(DataFailureCode.notFound)),
+        );
+        expect(await b.imports.history(acct.id), isEmpty);
+        expect(
+          await b.imports.previousImport(accountId: acct.id, fileHash: hash),
+          isNull,
+        );
+      },
+    );
+
+    test(
+      'clients cannot create import batches or csv transactions any other way',
+      () async {
+        await expectLater(
+          a.client.from('import_batches').insert({
+            'user_id': a.client.auth.currentUser!.id,
+            'account_id': acct.id,
+            'file_name': 'forged.csv',
+            'file_hash': hash,
+            'total_rows': 1,
+            'imported_count': 1,
+            'duplicate_count': 0,
+            'rejected_count': 0,
+          }),
+          throwsA(isA<PostgrestException>()),
+        );
+        await expectLater(
+          a.client.rpc(
+            'post_transaction',
+            params: {
+              'p_operation_id': _uuid.v4(),
+              'p_account_id': acct.id,
+              'p_amount': 1,
+              'p_transaction_type': 'income',
+              'p_description': 'x',
+              'p_transaction_date': DateTime.now().toUtc().toIso8601String(),
+              'p_source': 'csv',
+              'p_source_reference': 'forged',
+            },
+          ),
+          throwsA(isA<PostgrestException>()),
+        );
+      },
+    );
+  });
+
   group('activity paging against the real PostgREST keyset filter', () {
     test(
       '45 entries sharing one timestamp page without repeats or gaps',
@@ -1316,6 +1781,29 @@ void main() {
           await a.recon.history(bank.id),
           isA<List<ReconciliationRun>>(),
           reason: 'history stays readable',
+        );
+        await expectLater(
+          a.imports.commit(
+            operationId: _uuid.v4(),
+            accountId: bank.id,
+            fileName: 'pending.csv',
+            fileHash: sha256Hex(Uint8List.fromList(utf8.encode('pending'))),
+            rows: [
+              ImportRow(
+                row: 2,
+                date: DateTime(2026, 11, 2),
+                amount: const Money(10),
+                type: ImportRowType.income,
+              ),
+            ],
+            allowPartial: false,
+          ),
+          throwsA(_failure(DataFailureCode.readOnly)),
+        );
+        expect(
+          await a.imports.history(bank.id),
+          isA<List<ImportBatch>>(),
+          reason: 'import history stays readable',
         );
         // Reading still works.
         expect((await a.accounts.list()), isNotEmpty);
