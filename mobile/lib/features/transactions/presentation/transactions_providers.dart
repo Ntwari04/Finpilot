@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/errors/data_failure.dart';
 import '../../accounts/presentation/accounts_providers.dart';
 import '../../auth/presentation/auth_providers.dart';
+import '../../bills/presentation/bills_providers.dart';
 import '../../budgets/presentation/budget_providers.dart';
 import '../domain/ledger.dart';
 import '../domain/transactions_repository.dart';
@@ -29,6 +30,8 @@ void invalidateLedger(WidgetRef ref) {
   ref.invalidate(accountsProvider);
   ref.invalidate(activityProvider);
   ref.invalidate(budgetStatusProvider);
+  ref.invalidate(recurringOverviewProvider);
+  ref.invalidate(monthScheduleProvider);
 }
 
 class ActivityState {

@@ -8,6 +8,7 @@ import '../../auth/presentation/auth_scaffold.dart';
 import '../../transactions/domain/ledger.dart';
 import '../../transactions/presentation/transactions_providers.dart';
 import '../domain/budget.dart';
+import '../../bills/presentation/bills_providers.dart';
 import 'budget_providers.dart';
 import 'plan_tab.dart';
 
@@ -277,6 +278,10 @@ class _PlanningDialogState extends ConsumerState<_PlanningDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final scheduled = ref
+        .watch(monthScheduleProvider(widget.status.month))
+        .asData
+        ?.value;
     return AlertDialog(
       title: const Text('Plan with expected income'),
       content: Form(
@@ -300,6 +305,21 @@ class _PlanningDialogState extends ConsumerState<_PlanningDialog> {
               validator: Validators.positiveAmount,
               onFieldSubmitted: (_) => _submit(),
             ),
+            if (scheduled != null && scheduled.scheduledIncome.amount > 0)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () => setState(
+                          () => _income.text =
+                              '${scheduled.scheduledIncome.amount}',
+                        ),
+                  child: Text(
+                    'Use ${scheduled.scheduledIncome.format()} from your schedules',
+                  ),
+                ),
+              ),
             if (_error != null) ...[
               const SizedBox(height: 8),
               FormErrorText(_error!),

@@ -92,6 +92,50 @@ const _known = <String, DataFailure>{
     'That budget mode is not available.',
   ),
   'INVALID_MONTH': DataFailure(DataFailureCode.validation, 'Choose a month.'),
+  'INVALID_RECURRING_KIND': DataFailure(
+    DataFailureCode.validation,
+    'Choose whether this is a bill or income.',
+  ),
+  'INVALID_NAME': DataFailure(
+    DataFailureCode.validation,
+    'Enter a name of 1 to 80 characters.',
+  ),
+  'INVALID_FREQUENCY': DataFailure(
+    DataFailureCode.validation,
+    'Choose how often this repeats.',
+  ),
+  'INVALID_START_DATE': DataFailure(
+    DataFailureCode.validation,
+    'Choose a date within the last year or the next three years.',
+  ),
+  'INVALID_RECURRING_STATUS': DataFailure(
+    DataFailureCode.validation,
+    'That change is not available.',
+  ),
+  'RECURRING_ITEM_NOT_FOUND': DataFailure(
+    DataFailureCode.notFound,
+    'That schedule could not be found.',
+  ),
+  'RECURRING_CANCELLED': DataFailure(
+    DataFailureCode.conflict,
+    'This schedule was cancelled and cannot be changed. Add a new one instead.',
+  ),
+  'OCCURRENCE_NOT_FOUND': DataFailure(
+    DataFailureCode.notFound,
+    'That due date could not be found.',
+  ),
+  'OCCURRENCE_SKIPPED': DataFailure(
+    DataFailureCode.conflict,
+    'That due date was skipped. Bring it back to record a payment.',
+  ),
+  'OCCURRENCE_HAS_PAYMENTS': DataFailure(
+    DataFailureCode.conflict,
+    'A payment has been recorded for this one, so it cannot be skipped.',
+  ),
+  'TOO_MANY_RECURRING_ITEMS': DataFailure(
+    DataFailureCode.validation,
+    'You have reached the limit of 200 schedules. Cancel one you no longer need.',
+  ),
   'CATEGORY_NOT_ALLOWED_FOR_TYPE': DataFailure(
     DataFailureCode.validation,
     'Transfers and balance adjustments do not have a category.',

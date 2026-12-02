@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../../app/router_redirect.dart';
 import '../../../shared/money/money.dart';
+import '../../bills/presentation/bills_providers.dart';
 import '../../profile/presentation/profile_providers.dart';
 import '../../transactions/domain/ledger.dart';
 import '../../transactions/presentation/transactions_providers.dart';
@@ -114,6 +117,8 @@ class _PlanBody extends ConsumerWidget {
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
       children: [
         _SummaryCard(status: status, readOnly: readOnly),
+        const SizedBox(height: 12),
+        _ScheduleCard(month: status.month),
         const SizedBox(height: 16),
         Semantics(
           header: true,
@@ -175,6 +180,31 @@ class _PlanBody extends ConsumerWidget {
           style: theme.textTheme.bodySmall,
         ),
       ],
+    );
+  }
+}
+
+/// A link to the Bills screen, with what the schedules expect this month. A forecast, never received income.
+class _ScheduleCard extends ConsumerWidget {
+  const _ScheduleCard({required this.month});
+
+  final DateTime month;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final schedule = ref.watch(monthScheduleProvider(month)).asData?.value;
+    final subtitle = (schedule == null || schedule.isEmpty)
+        ? 'Nothing scheduled this month. Add bills and regular income to see what is due.'
+        : 'Expected this month: income ${schedule.scheduledIncome.format()}, '
+              'bills ${schedule.scheduledBills.format()}. A forecast, not money received.';
+    return Card(
+      child: ListTile(
+        leading: const Icon(Icons.event_repeat),
+        title: const Text('Bills and regular income'),
+        subtitle: Text(subtitle),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => context.push(Routes.bills),
+      ),
     );
   }
 }

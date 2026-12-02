@@ -57,6 +57,7 @@ lib/
     transactions/ activity list (keyset paging), add transaction, transfer, reverse
     reconciliation/ check balance (enter, review, confirm), balance-check history
     budgets/     Plan tab: monthly budget, allocations, planning with expected income
+    bills/       recurring bills and regular income: schedules, due dates, recording payments
     imports/     CSV parsing and column mapping (pure, tested), import flow, import history
     outbox/      offline queue: item model, engine (retry/backoff/classification), encrypted store, screens
     settings/    sign out, delete account, pending-deletion banner
@@ -92,3 +93,6 @@ Screens depend on repository interfaces, never on Supabase directly; `main()` wi
 - **The Plan tab is zero-based and the database does the arithmetic.** Each month shows what has been received, what is assigned to categories and what is left; an over-assigned month says so in words ("Over-assigned by"). Categories show spent against assigned with "left" or "over" in text as well as colour. Spending in a category with no money assigned, and uncategorised spending, are listed separately so nothing disappears.
 - **Planning with expected income is a forecast.** The dialog says so, the plan keeps showing real received income (zero if none), and "Use received income instead" goes back. The server refuses assigning more than is available and the dialog tells the person the limit beforehand.
 - **Entries can be re-categorised** from the entry sheet ("Change category"); only categories of the right kind are offered, transfers and reversals have none, and the change is recorded as history rather than an edit.
+- **Bills are expectations until a payment is recorded.** The Plan tab links to "Bills and regular income", which groups due dates as Overdue, Coming up, Paid or skipped, and lists the schedules. Overdue is said in words ("3 days overdue"), not only in colour. A due date opens a sheet with what is expected, paid and still to pay; "Record payment" (or "Record money received" for income) creates an ordinary entry in Activity, in the bill's category, from the usual account if one is set. A smaller amount can be entered and the rest recorded later. A payment is online only (it is not held in the offline queue); the form keeps its operation id when a save fails, so a retry is recorded once.
+- **Schedules can be changed without rewriting history.** Editing says that only due dates still ahead change. Pause and Resume are one tap; Cancel asks first and says it is final. A due date that has a payment cannot be skipped, and a payment is undone by reversing its entry in Activity.
+- **What the schedules expect this month** appears on the Plan tab as a forecast ("not money received") and as a one-tap suggestion in the planning dialog; it never changes received income.

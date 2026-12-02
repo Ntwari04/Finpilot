@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:finpilot/core/errors/data_failure.dart';
 import 'package:finpilot/features/accounts/domain/account.dart';
 import 'package:finpilot/features/accounts/domain/accounts_repository.dart';
+import 'package:finpilot/features/bills/domain/recurring.dart';
 import 'package:finpilot/features/budgets/domain/budget.dart';
 import 'package:finpilot/features/imports/domain/csv_import.dart';
 import 'package:finpilot/features/imports/domain/import_models.dart';
@@ -1172,6 +1173,392 @@ class FakeBudgetRepository implements BudgetRepository {
   }
 }
 
+class _FakeItem {
+  _FakeItem({
+    required this.id,
+    required this.kind,
+    required this.name,
+    required this.amount,
+    required this.frequency,
+    required this.start,
+    this.status = RecurringStatus.active,
+    this.accountId,
+    this.categoryId,
+  });
+
+  final String id;
+  final RecurringKind kind;
+  String name;
+  int amount;
+  RecurringFrequency frequency;
+  DateTime start;
+  RecurringStatus status;
+  String? accountId;
+  String? categoryId;
+}
+
+class _FakeOccurrence {
+  _FakeOccurrence(this.id, this.itemId, this.due, this.expected);
+
+  final String id;
+  final String itemId;
+  final DateTime due;
+  int expected;
+  bool skipped = false;
+  final List<int> payments = [];
+}
+
+/// Mirrors the server's bill rules closely enough to test the screens: a schedule only expects, payments
+/// become ledger entries, a replay with the same operation id counts once, an occurrence with a payment cannot
+/// be skipped, a cancelled schedule is final. Tests set up schedules and due dates directly.
+class FakeRecurringRepository implements RecurringRepository {
+  FakeRecurringRepository(this.ledger)
+    : today = DateTime(
+        DateTime.now().year,
+        DateTime.now().month,
+        DateTime.now().day,
+      );
+
+  final FakeLedger ledger;
+  final DateTime today;
+
+  final List<_FakeItem> _items = [];
+  final List<_FakeOccurrence> _occurrences = [];
+  final Set<String> _paymentOps = {};
+  int _seq = 0;
+
+  bool failOverview = false;
+  final List<String> createCalls = [];
+  final List<String> updateCalls = [];
+  final List<({String id, RecurringStatus status})> statusCalls = [];
+  final List<({String id, bool skipped})> skipCalls = [];
+  final List<
+    ({String occurrenceId, String accountId, int amount, String operationId})
+  >
+  paymentCalls = [];
+
+  /// Adds a schedule with one due date at [due] (and none other).
+  String seed({
+    required String name,
+    required int amount,
+    required DateTime due,
+    RecurringKind kind = RecurringKind.bill,
+    RecurringFrequency frequency = RecurringFrequency.monthly,
+    RecurringStatus status = RecurringStatus.active,
+    String? accountId,
+    String? categoryId,
+    int paid = 0,
+    bool skipped = false,
+  }) {
+    final id = 'rec-${++_seq}';
+    _items.add(
+      _FakeItem(
+        id: id,
+        kind: kind,
+        name: name,
+        amount: amount,
+        frequency: frequency,
+        start: due,
+        status: status,
+        accountId: accountId,
+        categoryId: categoryId,
+      ),
+    );
+    final occ = _FakeOccurrence('occ-${++_seq}', id, due, amount)
+      ..skipped = skipped;
+    if (paid > 0) occ.payments.add(paid);
+    _occurrences.add(occ);
+    return id;
+  }
+
+  /// The id of the first due date of the schedule called [name].
+  String occurrenceOf(String name) => _occurrences
+      .firstWhere(
+        (o) => _items.firstWhere((i) => i.id == o.itemId).name == name,
+      )
+      .id;
+
+  int paidOn(String name) => _occurrences
+      .where((o) => _items.firstWhere((i) => i.id == o.itemId).name == name)
+      .expand((o) => o.payments)
+      .fold(0, (a, b) => a + b);
+
+  RecurringStatus statusOf(String name) =>
+      _items.firstWhere((i) => i.name == name).status;
+
+  int amountOf(String name) => _items.firstWhere((i) => i.name == name).amount;
+
+  bool get hasItems => _items.isNotEmpty;
+
+  OccurrenceStatus _statusOf(_FakeOccurrence o) {
+    final paid = o.payments.fold(0, (a, b) => a + b);
+    if (o.skipped) return OccurrenceStatus.skipped;
+    if (paid >= o.expected) return OccurrenceStatus.paid;
+    if (o.due.isBefore(today)) return OccurrenceStatus.overdue;
+    if (paid > 0) return OccurrenceStatus.partial;
+    return OccurrenceStatus.upcoming;
+  }
+
+  void _guard() {
+    if (ledger.failWrites) {
+      throw const DataFailure(
+        DataFailureCode.network,
+        'Cannot reach FinPilot. Check your connection and try again.',
+      );
+    }
+    if (ledger.nextWriteFailure != null) {
+      final f = ledger.nextWriteFailure!;
+      ledger.nextWriteFailure = null;
+      throw f;
+    }
+  }
+
+  @override
+  Future<RecurringOverview> overview() async {
+    if (failOverview || ledger.failReads) {
+      throw const DataFailure(
+        DataFailureCode.network,
+        'Cannot reach FinPilot. Check your connection and try again.',
+      );
+    }
+    final occurrences = [..._occurrences]
+      ..sort((a, b) => a.due.compareTo(b.due));
+    return RecurringOverview(
+      today: today,
+      items: [
+        for (final i in _items)
+          RecurringItem(
+            id: i.id,
+            kind: i.kind,
+            name: i.name,
+            amount: Money(i.amount),
+            frequency: i.frequency,
+            startDate: i.start,
+            status: i.status,
+            accountId: i.accountId,
+            categoryId: i.categoryId,
+            nextDue: i.status == RecurringStatus.active
+                ? _occurrences
+                      .where(
+                        (o) =>
+                            o.itemId == i.id &&
+                            !o.skipped &&
+                            !o.due.isBefore(today),
+                      )
+                      .map((o) => o.due)
+                      .fold<DateTime?>(
+                        null,
+                        (a, b) => a == null || b.isBefore(a) ? b : a,
+                      )
+                : null,
+          ),
+      ],
+      occurrences: [
+        for (final o in occurrences)
+          RecurringOccurrence(
+            id: o.id,
+            itemId: o.itemId,
+            name: _items.firstWhere((i) => i.id == o.itemId).name,
+            kind: _items.firstWhere((i) => i.id == o.itemId).kind,
+            dueDate: o.due,
+            expected: Money(o.expected),
+            paid: Money(o.payments.fold(0, (a, b) => a + b)),
+            status: _statusOf(o),
+          ),
+      ],
+    );
+  }
+
+  @override
+  Future<MonthSchedule> monthSchedule(DateTime month) async {
+    var income = 0;
+    var bills = 0;
+    for (final o in _occurrences) {
+      final item = _items.firstWhere((i) => i.id == o.itemId);
+      if (o.skipped || o.due.year != month.year || o.due.month != month.month) {
+        continue;
+      }
+      if (item.kind == RecurringKind.income) {
+        income += o.expected;
+      } else {
+        bills += o.expected;
+      }
+    }
+    return MonthSchedule(
+      month: DateTime(month.year, month.month),
+      scheduledIncome: Money(income),
+      scheduledBills: Money(bills),
+    );
+  }
+
+  void _validate(String name, Money amount) {
+    if (name.trim().isEmpty || name.trim().length > 80) {
+      throw const DataFailure(
+        DataFailureCode.validation,
+        'Enter a name of 1 to 80 characters.',
+      );
+    }
+    if (amount.amount <= 0) {
+      throw const DataFailure(
+        DataFailureCode.validation,
+        'Enter an amount greater than zero.',
+      );
+    }
+  }
+
+  @override
+  Future<String> create({
+    required RecurringKind kind,
+    required String name,
+    required Money amount,
+    required RecurringFrequency frequency,
+    required DateTime startDate,
+    String? accountId,
+    String? categoryId,
+  }) async {
+    createCalls.add(name);
+    _guard();
+    _validate(name, amount);
+    final id = 'rec-${++_seq}';
+    _items.add(
+      _FakeItem(
+        id: id,
+        kind: kind,
+        name: name.trim(),
+        amount: amount.amount,
+        frequency: frequency,
+        start: startDate,
+        accountId: accountId,
+        categoryId: categoryId,
+      ),
+    );
+    if (!startDate.isBefore(today)) {
+      _occurrences.add(
+        _FakeOccurrence('occ-${++_seq}', id, startDate, amount.amount),
+      );
+    }
+    return id;
+  }
+
+  @override
+  Future<void> update({
+    required String id,
+    required String name,
+    required Money amount,
+    required RecurringFrequency frequency,
+    required DateTime startDate,
+    String? accountId,
+    String? categoryId,
+  }) async {
+    updateCalls.add(name);
+    _guard();
+    final item = _items.firstWhere((i) => i.id == id);
+    if (item.status == RecurringStatus.cancelled) {
+      throw const DataFailure(
+        DataFailureCode.conflict,
+        'This schedule was cancelled and cannot be changed. Add a new one instead.',
+      );
+    }
+    _validate(name, amount);
+    if (amount.amount != item.amount) {
+      for (final o in _occurrences) {
+        if (o.itemId == id &&
+            !o.due.isBefore(today) &&
+            !o.skipped &&
+            o.payments.isEmpty) {
+          o.expected = amount.amount;
+        }
+      }
+    }
+    item
+      ..name = name.trim()
+      ..amount = amount.amount
+      ..frequency = frequency
+      ..start = startDate
+      ..accountId = accountId
+      ..categoryId = categoryId;
+  }
+
+  @override
+  Future<void> setStatus(String id, RecurringStatus status) async {
+    statusCalls.add((id: id, status: status));
+    _guard();
+    final item = _items.firstWhere((i) => i.id == id);
+    if (item.status == status) return;
+    if (item.status == RecurringStatus.cancelled) {
+      throw const DataFailure(
+        DataFailureCode.conflict,
+        'This schedule was cancelled and cannot be changed. Add a new one instead.',
+      );
+    }
+    if (status != RecurringStatus.active) {
+      _occurrences.removeWhere(
+        (o) =>
+            o.itemId == id &&
+            !o.due.isBefore(today) &&
+            !o.skipped &&
+            o.payments.isEmpty,
+      );
+    }
+    item.status = status;
+  }
+
+  @override
+  Future<void> setSkipped(String occurrenceId, {required bool skipped}) async {
+    skipCalls.add((id: occurrenceId, skipped: skipped));
+    _guard();
+    final o = _occurrences.firstWhere((o) => o.id == occurrenceId);
+    if (skipped && o.payments.isNotEmpty) {
+      throw const DataFailure(
+        DataFailureCode.conflict,
+        'A payment has been recorded for this one, so it cannot be skipped.',
+      );
+    }
+    o.skipped = skipped;
+  }
+
+  @override
+  Future<void> recordPayment({
+    required String operationId,
+    required String occurrenceId,
+    required String accountId,
+    required Money amount,
+    required DateTime date,
+    String? description,
+  }) async {
+    paymentCalls.add((
+      occurrenceId: occurrenceId,
+      accountId: accountId,
+      amount: amount.amount,
+      operationId: operationId,
+    ));
+    _guard();
+    final o = _occurrences.firstWhere((o) => o.id == occurrenceId);
+    if (o.skipped) {
+      throw const DataFailure(
+        DataFailureCode.conflict,
+        'That due date was skipped. Bring it back to record a payment.',
+      );
+    }
+    final item = _items.firstWhere((i) => i.id == o.itemId);
+    final text = description?.trim();
+    ledger.post(
+      PostCall(
+        operationId,
+        accountId,
+        amount.amount,
+        item.kind == RecurringKind.bill
+            ? TransactionType.expense
+            : TransactionType.income,
+        (text == null || text.isEmpty) ? item.name : text,
+        item.categoryId,
+      ),
+      date,
+    );
+    if (_paymentOps.add(operationId)) o.payments.add(amount.amount);
+  }
+}
+
 /// A connection the test can switch on and off.
 class FakeConnectivity implements ConnectivityMonitor {
   bool online = true;
@@ -1197,6 +1584,7 @@ class LedgerFixture {
     reconciliation = FakeReconciliationRepository(ledger);
     imports = FakeImportRepository(ledger);
     budgets = FakeBudgetRepository(ledger);
+    recurring = FakeRecurringRepository(ledger);
   }
 
   final ledger = FakeLedger();
@@ -1205,6 +1593,7 @@ class LedgerFixture {
   late final FakeReconciliationRepository reconciliation;
   late final FakeImportRepository imports;
   late final FakeBudgetRepository budgets;
+  late final FakeRecurringRepository recurring;
   final picker = FakeCsvFilePicker();
   final connectivity = FakeConnectivity();
   final outboxStore = InMemoryOutboxStore();

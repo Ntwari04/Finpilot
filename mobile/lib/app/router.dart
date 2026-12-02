@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../features/bills/presentation/bills_screen.dart';
+import '../features/bills/presentation/schedule_form_screen.dart';
 import '../features/accounts/presentation/account_detail_screen.dart';
 import '../features/accounts/presentation/add_account_screen.dart';
 import '../features/auth/presentation/auth_providers.dart';
@@ -100,6 +102,17 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, state) => AddTransactionScreen(
           initialAccountId: state.uri.queryParameters['account'],
         ),
+      ),
+      GoRoute(path: Routes.bills, builder: (_, _) => const BillsScreen()),
+      // '/bills/new' must come before '/bills/:id' so "new" is not read as an id.
+      GoRoute(
+        path: Routes.billNew,
+        builder: (_, _) => const ScheduleFormScreen(),
+      ),
+      GoRoute(
+        path: Routes.billEditPattern,
+        builder: (_, state) =>
+            ScheduleFormScreen(itemId: state.pathParameters['id']),
       ),
       GoRoute(
         path: Routes.transferNewPath,

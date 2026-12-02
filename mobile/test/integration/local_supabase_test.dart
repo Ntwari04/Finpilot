@@ -16,6 +16,8 @@ import 'package:finpilot/features/accounts/data/supabase_accounts_repository.dar
 import 'package:finpilot/features/accounts/domain/account.dart';
 import 'package:finpilot/features/auth/data/supabase_auth_repository.dart';
 import 'package:finpilot/features/auth/domain/auth_repository.dart';
+import 'package:finpilot/features/bills/data/supabase_recurring_repository.dart';
+import 'package:finpilot/features/bills/domain/recurring.dart';
 import 'package:finpilot/features/budgets/data/supabase_budget_repository.dart';
 import 'package:finpilot/features/budgets/domain/budget.dart';
 import 'package:finpilot/features/imports/data/supabase_import_repository.dart';
@@ -62,6 +64,7 @@ class _Session {
     recon = SupabaseReconciliationRepository(client);
     imports = SupabaseImportRepository(client);
     budgets = SupabaseBudgetRepository(client);
+    recurring = SupabaseRecurringRepository(client);
   }
 
   late final String email;
@@ -73,6 +76,7 @@ class _Session {
   late final SupabaseReconciliationRepository recon;
   late final SupabaseImportRepository imports;
   late final SupabaseBudgetRepository budgets;
+  late final SupabaseRecurringRepository recurring;
 
   Future<Account> account(String name) async =>
       (await accounts.list()).firstWhere((a) => a.name == name);
@@ -2479,6 +2483,444 @@ void main() {
           throwsA(_failure(DataFailureCode.readOnly)),
         );
         expect((await c.budgets.status(month)).allocated.amount, 100000);
+      },
+    );
+  });
+
+  group('recurring income and bills against the real database', () {
+    final r = _Session('bills');
+    late Account wallet;
+    late Category housing;
+    late Category salary;
+    late String rentId;
+    late String salaryId;
+    // The profile's timezone is Africa/Kigali (UTC+2).
+    final kigali = DateTime.now().toUtc().add(const Duration(hours: 2));
+    final today = DateTime(kigali.year, kigali.month, kigali.day);
+    DateTime inDays(int n) => DateTime(today.year, today.month, today.day + n);
+
+    Future<RecurringOccurrence> occurrenceOf(String itemId) async =>
+        (await r.recurring.overview()).occurrences.firstWhere(
+          (o) => o.itemId == itemId,
+        );
+
+    test(
+      'a new bill creates due dates, posts nothing and changes no balance',
+      () async {
+        await r.auth.signUp(
+          email: r.email,
+          password: _password,
+          fullName: 'Bills User',
+        );
+        await r.profile.completeOnboarding();
+        await r.accounts.create(
+          name: 'Wallet',
+          type: AccountType.cash,
+          openingBalance: const Money(500000),
+        );
+        wallet = await r.account('Wallet');
+        final cats = await r.tx.categories();
+        housing = cats.firstWhere((c) => c.kind == CategoryKind.expense);
+        salary = cats.firstWhere((c) => c.kind == CategoryKind.income);
+
+        expect((await r.recurring.overview()).items, isEmpty);
+        rentId = await r.recurring.create(
+          kind: RecurringKind.bill,
+          name: 'Rent',
+          amount: const Money(80000),
+          frequency: RecurringFrequency.monthly,
+          startDate: inDays(5),
+          accountId: wallet.id,
+          categoryId: housing.id,
+        );
+        final overview = await r.recurring.overview();
+        expect(overview.today, today, reason: 'today is the profile\'s today');
+        final item = overview.items.single;
+        expect(item.name, 'Rent');
+        expect(item.status, RecurringStatus.active);
+        expect(item.nextDue, inDays(5));
+        final occ = overview.occurrences
+            .where((o) => o.itemId == rentId)
+            .toList();
+        expect(
+          occ.length,
+          2,
+          reason: 'this month\'s due date and the next, inside 60 days',
+        );
+        expect(occ.first.dueDate, inDays(5));
+        expect(occ.first.status, OccurrenceStatus.upcoming);
+        expect(occ.first.expected.amount, 80000);
+        expect(
+          (await r.accounts.list())
+              .firstWhere((a) => a.id == wallet.id)
+              .balance
+              .amount,
+          500000,
+        );
+        expect(
+          (await r.tx.page(accountId: wallet.id, limit: 20)).entries,
+          isEmpty,
+        );
+      },
+    );
+
+    test('invalid input is refused with plain messages', () async {
+      Future<void> bad(Future<String> Function() call) =>
+          expectLater(call(), throwsA(_failure(DataFailureCode.validation)));
+      await bad(
+        () => r.recurring.create(
+          kind: RecurringKind.bill,
+          name: '  ',
+          amount: const Money(1),
+          frequency: RecurringFrequency.monthly,
+          startDate: today,
+        ),
+      );
+      await bad(
+        () => r.recurring.create(
+          kind: RecurringKind.bill,
+          name: 'X',
+          amount: const Money(0),
+          frequency: RecurringFrequency.monthly,
+          startDate: today,
+        ),
+      );
+      await bad(
+        () => r.recurring.create(
+          kind: RecurringKind.bill,
+          name: 'X',
+          amount: const Money(1),
+          frequency: RecurringFrequency.monthly,
+          startDate: inDays(-400),
+        ),
+      );
+      await bad(
+        () => r.recurring.create(
+          kind: RecurringKind.bill,
+          name: 'X',
+          amount: const Money(1),
+          frequency: RecurringFrequency.monthly,
+          startDate: today,
+          categoryId: salary.id,
+        ),
+      );
+      expect(
+        (await r.recurring.overview()).items.length,
+        1,
+        reason: 'nothing was created by the refused calls',
+      );
+    });
+
+    test(
+      'the month schedule is a forecast and never counts as received income',
+      () async {
+        salaryId = await r.recurring.create(
+          kind: RecurringKind.income,
+          name: 'Salary',
+          amount: const Money(300000),
+          frequency: RecurringFrequency.monthly,
+          startDate: inDays(2),
+          accountId: wallet.id,
+          categoryId: salary.id,
+        );
+        final due = (await occurrenceOf(salaryId)).dueDate;
+        final schedule = await r.recurring.monthSchedule(
+          DateTime(due.year, due.month),
+        );
+        expect(schedule.scheduledIncome.amount, greaterThanOrEqualTo(300000));
+        expect(schedule.scheduledBills.amount, greaterThanOrEqualTo(80000));
+        final budget = await r.budgets.status(
+          DateTime(today.year, today.month),
+        );
+        expect(
+          budget.receivedIncome.amount,
+          0,
+          reason: 'nothing has been received',
+        );
+      },
+    );
+
+    test(
+      'a partial payment is an ordinary expense in the bill\'s category',
+      () async {
+        final occ = await occurrenceOf(rentId);
+        await r.recurring.recordPayment(
+          operationId: _uuid.v4(),
+          occurrenceId: occ.id,
+          accountId: wallet.id,
+          amount: const Money(30000),
+          date: DateTime.now(),
+        );
+        final after = await occurrenceOf(rentId);
+        expect(after.paid.amount, 30000);
+        expect(after.status, OccurrenceStatus.partial);
+        expect(after.remaining.amount, 50000);
+
+        final entry = (await r.tx.page(
+          accountId: wallet.id,
+          limit: 20,
+        )).entries.single;
+        expect(entry.type, TransactionType.expense);
+        expect(entry.description, 'Rent');
+        expect(entry.categoryId, housing.id);
+        expect(
+          (await r.accounts.list())
+              .firstWhere((a) => a.id == wallet.id)
+              .balance
+              .amount,
+          470000,
+        );
+      },
+    );
+
+    test('a retry with the same operation id is recorded once', () async {
+      final occ = await occurrenceOf(rentId);
+      final op = _uuid.v4();
+      for (var i = 0; i < 3; i++) {
+        await r.recurring.recordPayment(
+          operationId: op,
+          occurrenceId: occ.id,
+          accountId: wallet.id,
+          amount: const Money(20000),
+          date: DateTime(today.year, today.month, today.day, 12),
+        );
+      }
+      expect(
+        (await occurrenceOf(rentId)).paid.amount,
+        50000,
+        reason: '30,000 and one 20,000',
+      );
+      expect(
+        (await r.accounts.list())
+            .firstWhere((a) => a.id == wallet.id)
+            .balance
+            .amount,
+        450000,
+      );
+    });
+
+    test(
+      'paying the rest settles it; reversing a payment reopens it',
+      () async {
+        final occ = await occurrenceOf(rentId);
+        await r.recurring.recordPayment(
+          operationId: _uuid.v4(),
+          occurrenceId: occ.id,
+          accountId: wallet.id,
+          amount: const Money(30000),
+          date: DateTime.now(),
+          description: 'Rent, rest',
+        );
+        expect((await occurrenceOf(rentId)).status, OccurrenceStatus.paid);
+
+        final last = (await r.tx.page(
+          accountId: wallet.id,
+          limit: 20,
+        )).entries.firstWhere((e) => e.description == 'Rent, rest');
+        await r.tx.reverse(
+          operationId: _uuid.v4(),
+          transactionId: last.id,
+          reason: 'paid twice by mistake',
+        );
+        final reopened = await occurrenceOf(rentId);
+        expect(reopened.paid.amount, 50000);
+        expect(reopened.status, OccurrenceStatus.partial);
+      },
+    );
+
+    test(
+      'an occurrence with a payment cannot be skipped; an untouched one can, and is then unpayable',
+      () async {
+        final occs = (await r.recurring.overview()).occurrences
+            .where((o) => o.itemId == rentId)
+            .toList();
+        await expectLater(
+          r.recurring.setSkipped(occs.first.id, skipped: true),
+          throwsA(_failure(DataFailureCode.conflict)),
+        );
+        await r.recurring.setSkipped(occs.last.id, skipped: true);
+        expect((await occurrenceOf(rentId)).id, occs.first.id);
+        final skipped = (await r.recurring.overview()).occurrences.firstWhere(
+          (o) => o.id == occs.last.id,
+        );
+        expect(skipped.status, OccurrenceStatus.skipped);
+        await expectLater(
+          r.recurring.recordPayment(
+            operationId: _uuid.v4(),
+            occurrenceId: occs.last.id,
+            accountId: wallet.id,
+            amount: const Money(1),
+            date: DateTime.now(),
+          ),
+          throwsA(_failure(DataFailureCode.conflict)),
+        );
+        await r.recurring.setSkipped(occs.last.id, skipped: false);
+        expect(
+          (await r.recurring.overview()).occurrences
+              .firstWhere((o) => o.id == occs.last.id)
+              .status,
+          OccurrenceStatus.upcoming,
+        );
+      },
+    );
+
+    test(
+      'receiving scheduled income counts as received only once it is recorded',
+      () async {
+        final occ = await occurrenceOf(salaryId);
+        await r.recurring.recordPayment(
+          operationId: _uuid.v4(),
+          occurrenceId: occ.id,
+          accountId: wallet.id,
+          amount: const Money(300000),
+          date: DateTime.now(),
+        );
+        final budget = await r.budgets.status(
+          DateTime(today.year, today.month),
+        );
+        expect(budget.receivedIncome.amount, 300000);
+        expect((await occurrenceOf(salaryId)).status, OccurrenceStatus.paid);
+      },
+    );
+
+    test(
+      'changing the amount leaves what was paid, and moves only untouched future dates',
+      () async {
+        await r.recurring.update(
+          id: rentId,
+          name: 'Rent',
+          amount: const Money(90000),
+          frequency: RecurringFrequency.monthly,
+          startDate: inDays(5),
+          accountId: wallet.id,
+          categoryId: housing.id,
+        );
+        final occs = (await r.recurring.overview()).occurrences
+            .where((o) => o.itemId == rentId)
+            .toList();
+        expect(
+          occs.first.expected.amount,
+          80000,
+          reason: 'it has a payment, so it keeps what was expected',
+        );
+        expect(
+          occs.last.expected.amount,
+          90000,
+          reason: 'an untouched later date follows the new amount',
+        );
+      },
+    );
+
+    test(
+      'pause removes untouched future dates, resume brings them back, cancel is final',
+      () async {
+        final gymId = await r.recurring.create(
+          kind: RecurringKind.bill,
+          name: 'Gym',
+          amount: const Money(10000),
+          frequency: RecurringFrequency.weekly,
+          startDate: inDays(1),
+        );
+        Future<int> gyms() async => (await r.recurring.overview()).occurrences
+            .where((o) => o.itemId == gymId)
+            .length;
+        expect(await gyms(), 9);
+        await r.recurring.setStatus(gymId, RecurringStatus.paused);
+        expect(await gyms(), 0);
+        expect(
+          (await r.recurring.overview()).items
+              .firstWhere((i) => i.id == gymId)
+              .nextDue,
+          isNull,
+        );
+        await r.recurring.setStatus(gymId, RecurringStatus.active);
+        expect(await gyms(), 9);
+        await r.recurring.setStatus(gymId, RecurringStatus.cancelled);
+        expect(await gyms(), 0);
+        await expectLater(
+          r.recurring.setStatus(gymId, RecurringStatus.active),
+          throwsA(_failure(DataFailureCode.conflict)),
+        );
+        await expectLater(
+          r.recurring.update(
+            id: gymId,
+            name: 'Gym',
+            amount: const Money(1),
+            frequency: RecurringFrequency.weekly,
+            startDate: inDays(1),
+          ),
+          throwsA(_failure(DataFailureCode.conflict)),
+        );
+      },
+    );
+
+    test('another user sees none of it and cannot change or pay it', () async {
+      final overview = await b.recurring.overview();
+      expect(overview.items, isEmpty);
+      expect(overview.occurrences, isEmpty);
+      final occ = await occurrenceOf(rentId);
+      await expectLater(
+        b.recurring.setSkipped(occ.id, skipped: true),
+        throwsA(isA<DataFailure>()),
+      );
+      await expectLater(
+        b.recurring.update(
+          id: rentId,
+          name: 'Mine',
+          amount: const Money(1),
+          frequency: RecurringFrequency.monthly,
+          startDate: today,
+        ),
+        throwsA(isA<DataFailure>()),
+      );
+      await expectLater(
+        b.recurring.recordPayment(
+          operationId: _uuid.v4(),
+          occurrenceId: occ.id,
+          accountId: (await b.accounts.list()).first.id,
+          amount: const Money(1),
+          date: DateTime.now(),
+        ),
+        throwsA(isA<DataFailure>()),
+      );
+    });
+
+    test(
+      'while deletion is pending schedules are readable but nothing can be changed or paid',
+      () async {
+        await r.profile.requestDeletion();
+        expect((await r.recurring.overview()).items, isNotEmpty);
+        final occ = (await r.recurring.overview()).occurrences.lastWhere(
+          (o) => o.itemId == rentId,
+        );
+        await expectLater(
+          r.recurring.create(
+            kind: RecurringKind.bill,
+            name: 'Blocked',
+            amount: const Money(1),
+            frequency: RecurringFrequency.monthly,
+            startDate: today,
+          ),
+          throwsA(_failure(DataFailureCode.readOnly)),
+        );
+        await expectLater(
+          r.recurring.setSkipped(occ.id, skipped: true),
+          throwsA(_failure(DataFailureCode.readOnly)),
+        );
+        await expectLater(
+          r.recurring.setStatus(rentId, RecurringStatus.paused),
+          throwsA(_failure(DataFailureCode.readOnly)),
+        );
+        await expectLater(
+          r.recurring.recordPayment(
+            operationId: _uuid.v4(),
+            occurrenceId: occ.id,
+            accountId: wallet.id,
+            amount: const Money(1),
+            date: DateTime.now(),
+          ),
+          throwsA(_failure(DataFailureCode.readOnly)),
+        );
       },
     );
   });

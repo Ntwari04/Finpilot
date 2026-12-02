@@ -51,6 +51,7 @@ Do not manually re-run individual migration statements against a database where 
 11. `011_reverse_transfer_and_profile_backfill.sql` (atomic transfer reversal; profile backfill)
 12. `012_csv_import.sql` (CSV statement import)
 13. `013_budgets_and_categories.sql` (category changes, monthly budgets and allocations)
+14. `014_recurring_income_and_bills.sql` (recurring income and bills, occurrences, payments)
 
 ## Important implementation notes
 
@@ -134,7 +135,7 @@ preview_reconciliation(               -- read-only
 
 | What | How |
 |---|---|
-| pgTAP tests (`supabase/tests/database/*.test.sql`: 522 assertions covering budgets, category history, ledger maths, idempotency, reconciliation, RLS, grants, append-only, cross-user isolation, overdraft flag, account deletion, reconciliation preview, ledger_entries view, transfer reversal, profile backfill) | `supabase test db` (CI does this) |
+| pgTAP tests (`supabase/tests/database/*.test.sql`: 682 assertions covering recurring income and bills, budgets, category history, ledger maths, idempotency, reconciliation, RLS, grants, append-only, cross-user isolation, overdraft flag, account deletion, reconciliation preview, ledger_entries view, transfer reversal, profile backfill) | `supabase test db` (CI does this) |
 | Concurrency checks (`supabase/tests/concurrency.sh`: parallel replays, transfers, posting vs reconciliation) | `DATABASE_URL=... bash supabase/tests/concurrency.sh` |
 | Inspection queries (not a test) | `scripts/verification.sql`, run manually in Studio or psql |
 | Quick local loop without the Supabase CLI | `bash scripts/run-db-tests.sh` (Docker only; uses a tiny pgTAP-compatible shim and an auth stub, so CI remains the authority) |
@@ -203,4 +204,19 @@ Zero-based, monthly, whole RWF. The database computes every figure; the app neve
 - **`get_budget_status(month)`** returns one jsonb document: mode, planned and received income, available, allocated, unallocated (negative when over-assigned), total and uncategorised spending, each allocated category with its spend, and spending in categories without an allocation.
 - **Category changes** are append-only (`transaction_category_changes`, ordered by an identity `seq`, not a timestamp, so two changes in the same instant still have a defined latest). The ledger row itself is never edited; the `ledger_entries` view shows the latest category and a reversal inherits its original's. `set_transaction_category` refuses transfer legs, adjustments and reversals (`CATEGORY_NOT_ALLOWED_FOR_TYPE`), a category of the wrong kind (`CATEGORY_TYPE_MISMATCH`) and unknown categories, does nothing if unchanged, and writes an audit entry.
 - Budget writes and category changes are blocked while account deletion is pending, like every other write; reading stays allowed.
-- **Not done yet:** recurring income and bills (so there is no automatic "expected" income), debts, savings goals, rollover of unspent money, category management (creating or renaming categories).
+- **Not done yet:** debts, savings goals, rollover of unspent money, category management (creating or renaming categories).
+
+## Recurring income and bills
+
+A schedule says what is *expected*. It never posts anything and never changes a balance; only a payment the person records does.
+
+- **Schedules** (`recurring_items`): kind (`income` or `bill`), name (1-80), amount above zero, frequency (weekly, biweekly, monthly, quarterly, yearly), a first due date, an optional usual account and category (a bill needs a spending category, income an income category), status `active`, `paused` or `cancelled`. At most 200 that are not cancelled. A start date can be up to a year back or three years ahead.
+- **Due dates:** monthly and longer schedules keep the start date's day of the month, using the last day of a shorter month (31 January, 28 February, 31 March) and returning to the 31st afterwards; a yearly 29 February becomes 28 February in other years. Dates are plain calendar dates; "today" is the profile's time zone's today.
+- **Occurrences** (`recurring_occurrences`): each due date is a row holding the amount expected on that date, so changing a schedule never rewrites the past. They are created on demand (when the overview is read or a schedule is changed) for the next 60 days, so no background job is needed, and never for dates before the schedule was created or resumed (a start date in the past is not backfilled). Nothing is created while account deletion is pending, so reading still works.
+- **Paying** (`record_recurring_payment`) is one transaction: an ordinary ledger entry (expense for a bill, income for income, in the schedule's category, named after it unless a note is given) through `post_transaction`, plus a link row (`recurring_payments`, append-only). Retrying with the same operation id returns the same entry and adds no second link. Several payments can settle one occurrence (partial payment); paying more than expected is allowed and counts as paid. A payment whose entry was later reversed stops counting, so reversing in Activity reopens the due date.
+- **Status of a due date** is computed: `skipped`, `paid` (paid at least the expected amount), `overdue` (past its date and not fully paid), `partial` (part paid, not yet due) or `upcoming`.
+- **Skipping** is allowed only while nothing has been paid (`OCCURRENCE_HAS_PAYMENTS`), can be undone, and a skipped due date cannot be paid (`OCCURRENCE_SKIPPED`).
+- **Changing a schedule** (`update_recurring_item`): a changed amount applies to due dates from today that are open and untouched; a changed frequency or start date removes those and regenerates them. Anything overdue, skipped or with a payment keeps what was expected then. **Pause** and **cancel** remove the same untouched future due dates (overdue ones stay as history); **resume** starts again from today and never invents the dates missed while paused. **Cancelled is final** (`RECURRING_CANCELLED`); to continue, add a new schedule. Pausing or cancelling twice does nothing and is audited once.
+- **`get_recurring_overview()`** returns today, every schedule (with its next due date while active) and the due dates that matter: overdue and unpaid ones of any age, plus those from 90 days back to 60 days ahead. **`get_month_schedule(month)`** returns the income and bills the schedules expect in a month (skipped ones left out; months beyond the 60 days project the current amount). It is a forecast: it is never counted as received income and does not affect budget allocation limits. The app offers it as a suggestion when planning with an expected income.
+- Writes are blocked while account deletion is pending; reading stays allowed.
+- **Not done yet:** reminders and push notifications (Phase 5), linking an existing transaction to a due date, rolling a schedule's category into the budget automatically, ending a schedule on a date.
