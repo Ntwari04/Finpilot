@@ -5,9 +5,15 @@ import 'package:go_router/go_router.dart';
 import '../../../app/router_redirect.dart';
 import '../../../shared/money/money.dart';
 import '../../accounts/presentation/accounts_providers.dart';
+import '../../bills/presentation/bills_providers.dart';
+import '../../budgets/presentation/budget_providers.dart';
+import '../../debts/presentation/debts_providers.dart';
+import '../../goals/presentation/goals_providers.dart';
+import '../../notifications/presentation/notifications_providers.dart';
 import '../../outbox/presentation/pending_widgets.dart';
 import '../../profile/presentation/profile_providers.dart';
 import '../../settings/presentation/deletion_banner.dart';
+import 'dashboard_cards.dart';
 
 class OverviewTab extends ConsumerWidget {
   const OverviewTab({super.key});
@@ -27,6 +33,11 @@ class OverviewTab extends ConsumerWidget {
     return RefreshIndicator(
       onRefresh: () async {
         ref.invalidate(accountsProvider);
+        ref.invalidate(budgetStatusProvider);
+        ref.invalidate(recurringOverviewProvider);
+        ref.invalidate(debtsProvider);
+        ref.invalidate(goalsProvider);
+        ref.invalidate(notificationInboxProvider);
         try {
           await ref.read(accountsProvider.future);
         } catch (_) {
@@ -124,6 +135,12 @@ class OverviewTab extends ConsumerWidget {
             ),
           ],
           if (list.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            const ThisMonthCard(),
+            const SizedBox(height: 12),
+            const ComingUpCard(),
+            const SizedBox(height: 12),
+            const ProgressCard(),
             const SizedBox(height: 16),
             Row(
               children: [
