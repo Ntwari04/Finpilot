@@ -27,11 +27,17 @@ class Routes {
   static const goalNew = '/goals/new';
   static const goalPattern = '/goals/:id';
   static const goalEditPattern = '/goals/:id/edit';
+  static const debts = '/debts';
+  static const debtNew = '/debts/new';
+  static const debtPattern = '/debts/:id';
+  static const debtEditPattern = '/debts/:id/edit';
 
   static String accountDetail(String id) => '/accounts/$id';
   static String billEdit(String id) => '/bills/$id';
   static String goal(String id) => '/goals/$id';
   static String goalEdit(String id) => '/goals/$id/edit';
+  static String debt(String id) => '/debts/$id';
+  static String debtEdit(String id) => '/debts/$id/edit';
   static String importStatement(String id) => '/accounts/$id/import';
   static String imports(String id) => '/accounts/$id/imports';
   static String reconcile(String id) => '/accounts/$id/reconcile';

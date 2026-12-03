@@ -144,6 +144,30 @@ const _known = <String, DataFailure>{
     DataFailureCode.validation,
     'That change is not available.',
   ),
+  'INVALID_DUE_DAY': DataFailure(
+    DataFailureCode.validation,
+    'Enter a day of the month from 1 to 31.',
+  ),
+  'DEBT_NOT_FOUND': DataFailure(
+    DataFailureCode.notFound,
+    'That debt could not be found.',
+  ),
+  'DEBT_ARCHIVED': DataFailure(
+    DataFailureCode.conflict,
+    'This debt is archived. Bring it back to change it.',
+  ),
+  'DEBT_OVERPAYMENT': DataFailure(
+    DataFailureCode.validation,
+    'The part that reduces the debt is more than is still owed.',
+  ),
+  'DEBT_BALANCE_BELOW_PAID': DataFailure(
+    DataFailureCode.validation,
+    'The starting balance cannot be less than what has already been paid off.',
+  ),
+  'TOO_MANY_DEBTS': DataFailure(
+    DataFailureCode.validation,
+    'You have reached the limit of 50 debts. Archive one you no longer need.',
+  ),
   'GOAL_NOT_FOUND': DataFailure(
     DataFailureCode.notFound,
     'That goal could not be found.',

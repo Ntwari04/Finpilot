@@ -53,6 +53,7 @@ Do not manually re-run individual migration statements against a database where 
 13. `013_budgets_and_categories.sql` (category changes, monthly budgets and allocations)
 14. `014_recurring_income_and_bills.sql` (recurring income and bills, occurrences, payments)
 15. `015_savings_goals.sql` (savings goals and their contribution history)
+16. `016_debts.sql` (debts and their payment history)
 
 ## Important implementation notes
 
@@ -232,3 +233,15 @@ A goal is a plan. It never posts a transaction, changes a balance, or counts as 
 - **Progress** is computed by the database (`get_savings_goals`): saved (never below zero), remaining, whether it is complete, days left, whether the date passed unmet, and the monthly amount needed (remaining spread over the days left, rounded up, the whole remaining amount if due today, none if there is no date, it is complete or the date passed).
 - Writes are blocked while account deletion is pending; reading stays allowed. Account purge removes goals and history.
 - **Not done yet:** reminders (Phase 5), automatic contributions, splitting one transfer across goals in a single step, rollover into a budget.
+
+## Debts
+
+A debt is money the person owes. Its balance is the **principal still outstanding**: the starting balance less the principal part of every payment that still counts.
+
+- **Debts** (`debts`): name (1-80), an optional creditor, a starting balance above zero, an optional minimum payment, an optional due day of the month (1-31; a 31 falls on the last day of a shorter month and the next due date is computed from it), archived or not. At most 50 that are not archived. Archived, never deleted. Changing the starting balance is allowed only if it stays at or above what has been paid off (`DEBT_BALANCE_BELOW_PAID`), and is audited with the previous value.
+- **Paying** (`record_debt_payment`) is one transaction: one ordinary ledger expense for principal + interest + fees through `post_transaction`, plus an append-only row in `debt_payments` holding the split. Only principal lowers the balance; interest and fees are totalled separately. The split must be non-negative and add up to something above zero (`INVALID_AMOUNT`); principal cannot exceed the balance (`DEBT_OVERPAYMENT`); a payment of only interest or fees is allowed, also once the debt is paid off. The same operation id drives the ledger entry and the payment row, so a retry records once; reusing it with a different split, debt or date is refused (`IDEMPOTENCY_KEY_REUSED`). Dates run from 2000 to today in the profile's time zone and are stored at midday.
+- **A payment whose ledger entry was reversed** stays in the history, flagged as no longer counting, and the balance goes back up (reversing in Activity reopens a paid-off debt).
+- **`get_debts()`** returns every debt (archived last) with balance, paid-off flag, next due date and days until, minimum payment, and totals of principal, interest and fees from payments that still count. **`get_debt_payments(debt, limit)`** returns the history newest first.
+- Writes are blocked while account deletion is pending; reading stays allowed. Account purge removes debts and payments.
+- **Decisions to confirm:** interest is not accrued automatically (the balance moves only when a payment is recorded); a debt owed *to* the person is not modelled; borrowing more is recorded as a new debt; payments post without a category.
+- **Not done yet:** reminders (Phase 5), payoff projections (snowball or avalanche), automatic interest, choosing a category for payments.

@@ -6,6 +6,7 @@ import 'package:finpilot/core/errors/data_failure.dart';
 import 'package:finpilot/features/accounts/domain/account.dart';
 import 'package:finpilot/features/accounts/domain/accounts_repository.dart';
 import 'package:finpilot/features/bills/domain/recurring.dart';
+import 'package:finpilot/features/debts/domain/debt.dart';
 import 'package:finpilot/features/goals/domain/savings_goal.dart';
 import 'package:finpilot/features/budgets/domain/budget.dart';
 import 'package:finpilot/features/imports/domain/csv_import.dart';
@@ -1809,6 +1810,278 @@ class _FakeGoal {
   bool archived = false;
 }
 
+/// Mirrors the server's debt rules closely enough to test the screens: the balance is the starting balance less
+/// the principal paid, interest and fees never change it, a payment is one ledger expense for the whole amount, a
+/// replay with the same operation id counts once, principal cannot exceed the balance, an archived debt takes no
+/// payments. Tests seed debts directly.
+class FakeDebtsRepository implements DebtsRepository {
+  FakeDebtsRepository(this.ledger)
+    : today = DateTime(
+        DateTime.now().year,
+        DateTime.now().month,
+        DateTime.now().day,
+      );
+
+  final FakeLedger ledger;
+  final DateTime today;
+
+  final List<_FakeDebt> _debts = [];
+  final Map<String, List<DebtPayment>> _history = {};
+  final Set<String> _ops = {};
+  int _seq = 0;
+
+  bool failOverview = false;
+  bool failNextPayment = false;
+  final List<String> createCalls = [];
+  final List<String> updateCalls = [];
+  final List<({String id, bool archived})> archiveCalls = [];
+  final List<
+    ({
+      String operationId,
+      String debtId,
+      String accountId,
+      int principal,
+      int interest,
+      int fee,
+    })
+  >
+  paymentCalls = [];
+
+  String seed({
+    required String name,
+    required int balance,
+    String? creditor,
+    int? minimum,
+    int? dueDay,
+    int paid = 0,
+    bool archived = false,
+  }) {
+    final id = 'debt-${++_seq}';
+    _debts.add(
+      _FakeDebt(id, name, creditor, balance, minimum, dueDay)
+        ..archived = archived,
+    );
+    _history[id] = [];
+    if (paid > 0) {
+      _history[id]!.add(
+        DebtPayment(
+          id: 'p-${++_seq}',
+          principal: Money(paid),
+          interest: const Money(0),
+          fee: const Money(0),
+          total: Money(paid),
+          date: today,
+          counts: true,
+        ),
+      );
+    }
+    return id;
+  }
+
+  int _principalPaid(String id) => _history[id]!
+      .where((p) => p.counts)
+      .fold(0, (a, p) => a + p.principal.amount);
+
+  DateTime? _nextDue(int? day) {
+    if (day == null) return null;
+    DateTime clamp(int year, int month) {
+      final last = DateTime(year, month + 1, 0).day;
+      return DateTime(year, month, day < last ? day : last);
+    }
+
+    final thisMonth = clamp(today.year, today.month);
+    return thisMonth.isBefore(today)
+        ? clamp(today.year, today.month + 1)
+        : thisMonth;
+  }
+
+  Debt _view(_FakeDebt d) {
+    final paid = _principalPaid(d.id);
+    final balance = d.starting - paid;
+    final next = _nextDue(d.dueDay);
+    final counted = _history[d.id]!.where((p) => p.counts);
+    return Debt(
+      id: d.id,
+      name: d.name,
+      creditor: d.creditor,
+      startingBalance: Money(d.starting),
+      balance: Money(balance),
+      isPaidOff: balance <= 0,
+      isArchived: d.archived,
+      minimumPayment: d.minimum == null ? null : Money(d.minimum!),
+      dueDay: d.dueDay,
+      nextDueDate: next,
+      daysUntilDue: next?.difference(today).inDays,
+      principalPaid: Money(paid),
+      interestPaid: Money(counted.fold(0, (a, p) => a + p.interest.amount)),
+      feesPaid: Money(counted.fold(0, (a, p) => a + p.fee.amount)),
+      lastPaymentOn: counted.isEmpty ? null : counted.last.date,
+    );
+  }
+
+  _FakeDebt _find(String id) {
+    final d = _debts.where((d) => d.id == id).firstOrNull;
+    if (d == null) {
+      throw const DataFailure(
+        DataFailureCode.notFound,
+        'That debt could not be found.',
+      );
+    }
+    return d;
+  }
+
+  static const _archivedFailure = DataFailure(
+    DataFailureCode.conflict,
+    'This debt is archived. Bring it back to change it.',
+  );
+
+  @override
+  Future<DebtsOverview> overview() async {
+    if (failOverview) {
+      throw const DataFailure(DataFailureCode.network, 'No connection.');
+    }
+    final views = [for (final d in _debts) _view(d)];
+    views.sort(
+      (a, b) => a.isArchived == b.isArchived ? 0 : (a.isArchived ? 1 : -1),
+    );
+    return DebtsOverview(today: today, debts: views);
+  }
+
+  @override
+  Future<List<DebtPayment>> payments(String debtId) async =>
+      _history[debtId]!.reversed.toList();
+
+  @override
+  Future<String> create({
+    required String name,
+    String? creditor,
+    required Money startingBalance,
+    Money? minimumPayment,
+    int? dueDay,
+  }) async {
+    createCalls.add(name);
+    final c = creditor?.trim() ?? '';
+    return seed(
+      name: name,
+      balance: startingBalance.amount,
+      creditor: c.isEmpty ? null : c,
+      minimum: minimumPayment?.amount,
+      dueDay: dueDay,
+    );
+  }
+
+  @override
+  Future<void> update({
+    required String id,
+    required String name,
+    String? creditor,
+    required Money startingBalance,
+    Money? minimumPayment,
+    int? dueDay,
+  }) async {
+    updateCalls.add(name);
+    final d = _find(id);
+    if (d.archived) throw _archivedFailure;
+    if (startingBalance.amount < _principalPaid(id)) {
+      throw const DataFailure(
+        DataFailureCode.validation,
+        'The starting balance cannot be less than what has already been paid off.',
+      );
+    }
+    final c = creditor?.trim() ?? '';
+    d.name = name;
+    d.creditor = c.isEmpty ? null : c;
+    d.starting = startingBalance.amount;
+    d.minimum = minimumPayment?.amount;
+    d.dueDay = dueDay;
+  }
+
+  @override
+  Future<void> setArchived(String id, {required bool archived}) async {
+    archiveCalls.add((id: id, archived: archived));
+    _find(id).archived = archived;
+  }
+
+  @override
+  Future<void> recordPayment({
+    required String operationId,
+    required String debtId,
+    required String accountId,
+    required Money principal,
+    required Money interest,
+    required Money fee,
+    required DateTime date,
+    String? note,
+  }) async {
+    paymentCalls.add((
+      operationId: operationId,
+      debtId: debtId,
+      accountId: accountId,
+      principal: principal.amount,
+      interest: interest.amount,
+      fee: fee.amount,
+    ));
+    if (failNextPayment) {
+      failNextPayment = false;
+      throw const DataFailure(DataFailureCode.network, 'No connection.');
+    }
+    if (_ops.contains(operationId)) return;
+    final d = _find(debtId);
+    if (d.archived) throw _archivedFailure;
+    if (principal.amount > d.starting - _principalPaid(debtId)) {
+      throw const DataFailure(
+        DataFailureCode.validation,
+        'The part that reduces the debt is more than is still owed.',
+      );
+    }
+    final total = principal.amount + interest.amount + fee.amount;
+    final text = note?.trim() ?? '';
+    ledger.post(
+      PostCall(
+        operationId,
+        accountId,
+        total,
+        TransactionType.expense,
+        text.isEmpty ? 'Payment: ${d.name}' : text,
+        null,
+      ),
+      date,
+    );
+    _ops.add(operationId);
+    _history[debtId]!.add(
+      DebtPayment(
+        id: 'p-${++_seq}',
+        principal: principal,
+        interest: interest,
+        fee: fee,
+        total: Money(total),
+        date: date,
+        note: text.isEmpty ? null : text,
+        counts: true,
+      ),
+    );
+  }
+}
+
+class _FakeDebt {
+  _FakeDebt(
+    this.id,
+    this.name,
+    this.creditor,
+    this.starting,
+    this.minimum,
+    this.dueDay,
+  );
+
+  final String id;
+  String name;
+  String? creditor;
+  int starting;
+  int? minimum;
+  int? dueDay;
+  bool archived = false;
+}
+
 /// A ledger plus all repositories wired to it.
 class LedgerFixture {
   LedgerFixture() {
@@ -1819,6 +2092,7 @@ class LedgerFixture {
     budgets = FakeBudgetRepository(ledger);
     recurring = FakeRecurringRepository(ledger);
     goals = FakeGoalsRepository(ledger);
+    debts = FakeDebtsRepository(ledger);
   }
 
   final ledger = FakeLedger();
@@ -1829,6 +2103,7 @@ class LedgerFixture {
   late final FakeBudgetRepository budgets;
   late final FakeRecurringRepository recurring;
   late final FakeGoalsRepository goals;
+  late final FakeDebtsRepository debts;
   final picker = FakeCsvFilePicker();
   final connectivity = FakeConnectivity();
   final outboxStore = InMemoryOutboxStore();

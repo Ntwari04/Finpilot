@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../features/bills/presentation/bills_screen.dart';
+import '../features/debts/presentation/debt_detail_screen.dart';
+import '../features/debts/presentation/debt_form_screen.dart';
+import '../features/debts/presentation/debts_screen.dart';
 import '../features/goals/presentation/goal_detail_screen.dart';
 import '../features/goals/presentation/goal_form_screen.dart';
 import '../features/goals/presentation/goals_screen.dart';
@@ -116,6 +119,19 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: Routes.billEditPattern,
         builder: (_, state) =>
             ScheduleFormScreen(itemId: state.pathParameters['id']),
+      ),
+      GoRoute(path: Routes.debts, builder: (_, _) => const DebtsScreen()),
+      // '/debts/new' must come before '/debts/:id' so "new" is not read as an id.
+      GoRoute(path: Routes.debtNew, builder: (_, _) => const DebtFormScreen()),
+      GoRoute(
+        path: Routes.debtPattern,
+        builder: (_, state) =>
+            DebtDetailScreen(debtId: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: Routes.debtEditPattern,
+        builder: (_, state) =>
+            DebtFormScreen(debtId: state.pathParameters['id']),
       ),
       GoRoute(path: Routes.goals, builder: (_, _) => const GoalsScreen()),
       // '/goals/new' must come before '/goals/:id' so "new" is not read as an id.

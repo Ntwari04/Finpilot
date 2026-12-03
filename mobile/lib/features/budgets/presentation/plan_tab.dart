@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../../app/router_redirect.dart';
 import '../../../shared/money/money.dart';
 import '../../bills/presentation/bills_providers.dart';
+import '../../debts/presentation/debts_providers.dart';
 import '../../goals/presentation/goals_providers.dart';
 import '../../profile/presentation/profile_providers.dart';
 import '../../transactions/domain/ledger.dart';
@@ -122,6 +123,8 @@ class _PlanBody extends ConsumerWidget {
         _ScheduleCard(month: status.month),
         const SizedBox(height: 8),
         const _GoalsCard(),
+        const SizedBox(height: 8),
+        const _DebtsCard(),
         const SizedBox(height: 16),
         Semantics(
           header: true,
@@ -231,6 +234,30 @@ class _GoalsCard extends ConsumerWidget {
         subtitle: Text(subtitle),
         trailing: const Icon(Icons.chevron_right),
         onTap: () => context.push(Routes.goals),
+      ),
+    );
+  }
+}
+
+/// A link to the debts, with what is still owed. A debt payment is an ordinary expense.
+class _DebtsCard extends ConsumerWidget {
+  const _DebtsCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final overview = ref.watch(debtsProvider).asData?.value;
+    final active = overview?.active ?? const [];
+    final subtitle = active.isEmpty
+        ? 'Track what you owe and the payments you make.'
+        : '${active.length == 1 ? '1 debt' : '${active.length} debts'}: '
+              '${overview!.totalOwed.format()} still owed.';
+    return Card(
+      child: ListTile(
+        leading: const Icon(Icons.account_balance_outlined),
+        title: const Text('Debts'),
+        subtitle: Text(subtitle),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => context.push(Routes.debts),
       ),
     );
   }

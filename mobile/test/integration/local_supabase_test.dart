@@ -18,6 +18,8 @@ import 'package:finpilot/features/auth/data/supabase_auth_repository.dart';
 import 'package:finpilot/features/auth/domain/auth_repository.dart';
 import 'package:finpilot/features/bills/data/supabase_recurring_repository.dart';
 import 'package:finpilot/features/bills/domain/recurring.dart';
+import 'package:finpilot/features/debts/data/supabase_debts_repository.dart';
+import 'package:finpilot/features/debts/domain/debt.dart';
 import 'package:finpilot/features/goals/data/supabase_goals_repository.dart';
 import 'package:finpilot/features/goals/domain/savings_goal.dart';
 import 'package:finpilot/features/budgets/data/supabase_budget_repository.dart';
@@ -68,6 +70,7 @@ class _Session {
     budgets = SupabaseBudgetRepository(client);
     recurring = SupabaseRecurringRepository(client);
     goals = SupabaseGoalsRepository(client);
+    debts = SupabaseDebtsRepository(client);
   }
 
   late final String email;
@@ -81,6 +84,7 @@ class _Session {
   late final SupabaseBudgetRepository budgets;
   late final SupabaseRecurringRepository recurring;
   late final SupabaseGoalsRepository goals;
+  late final SupabaseDebtsRepository debts;
 
   Future<Account> account(String name) async =>
       (await accounts.list()).firstWhere((a) => a.name == name);
@@ -3001,8 +3005,8 @@ void main() {
         );
       }
       expect((await goal(phoneId)).saved, const Money(120000));
-      expect(
-        () => g.goals.addContribution(
+      await expectLater(
+        g.goals.addContribution(
           operationId: op,
           goalId: phoneId,
           kind: ContributionKind.contribution,
@@ -3014,8 +3018,8 @@ void main() {
     });
 
     test('a withdrawal cannot exceed what is saved', () async {
-      expect(
-        () => g.goals.addContribution(
+      await expectLater(
+        g.goals.addContribution(
           operationId: _uuid.v4(),
           goalId: phoneId,
           kind: ContributionKind.withdrawal,
@@ -3072,8 +3076,8 @@ void main() {
         );
         expect((await goal(phoneId)).saved, const Money(150000));
         // Only 30,000 of the transfer is left.
-        expect(
-          () => g.goals.addContribution(
+        await expectLater(
+          g.goals.addContribution(
             operationId: _uuid.v4(),
             goalId: phoneId,
             kind: ContributionKind.contribution,
@@ -3098,8 +3102,8 @@ void main() {
     test('archived goals take no changes and can be brought back', () async {
       await g.goals.setArchived(phoneId, archived: true);
       expect((await goal(phoneId)).isArchived, isTrue);
-      expect(
-        () => g.goals.addContribution(
+      await expectLater(
+        g.goals.addContribution(
           operationId: _uuid.v4(),
           goalId: phoneId,
           kind: ContributionKind.contribution,
@@ -3141,8 +3145,8 @@ void main() {
       );
       await other.profile.completeOnboarding();
       expect((await other.goals.overview()).goals, isEmpty);
-      expect(
-        () => other.goals.addContribution(
+      await expectLater(
+        other.goals.addContribution(
           operationId: _uuid.v4(),
           goalId: phoneId,
           kind: ContributionKind.contribution,
@@ -3155,12 +3159,12 @@ void main() {
 
     test('goals are read-only once account deletion is requested', () async {
       await g.profile.requestDeletion();
-      expect(
-        () => g.goals.create(name: 'Late', target: const Money(1000)),
+      await expectLater(
+        g.goals.create(name: 'Late', target: const Money(1000)),
         throwsA(_failure(DataFailureCode.readOnly)),
       );
-      expect(
-        () => g.goals.addContribution(
+      await expectLater(
+        g.goals.addContribution(
           operationId: _uuid.v4(),
           goalId: phoneId,
           kind: ContributionKind.withdrawal,
@@ -3170,6 +3174,199 @@ void main() {
         throwsA(_failure(DataFailureCode.readOnly)),
       );
       expect((await g.goals.overview()).goals, isNotEmpty);
+    });
+  });
+
+  group('debts against the real database', () {
+    final g = _Session('debts');
+    late Account bank;
+    late String loanId;
+    late String friendId;
+    final kigali = DateTime.now().toUtc().add(const Duration(hours: 2));
+    final today = DateTime(kigali.year, kigali.month, kigali.day);
+
+    Future<Debt> debt(String id) async =>
+        (await g.debts.overview()).debts.firstWhere((x) => x.id == id);
+
+    Future<void> pay(
+      String id, {
+      int principal = 0,
+      int interest = 0,
+      int fee = 0,
+      String? op,
+    }) => g.debts.recordPayment(
+      operationId: op ?? _uuid.v4(),
+      debtId: id,
+      accountId: bank.id,
+      principal: Money(principal),
+      interest: Money(interest),
+      fee: Money(fee),
+      date: today,
+    );
+
+    test('a new debt starts at its balance and posts nothing', () async {
+      await g.auth.signUp(
+        email: g.email,
+        password: _password,
+        fullName: 'Debts User',
+      );
+      await g.profile.completeOnboarding();
+      await g.accounts.create(
+        name: 'Bank',
+        type: AccountType.bank,
+        openingBalance: const Money(500000),
+      );
+      bank = await g.account('Bank');
+
+      expect((await g.debts.overview()).debts, isEmpty);
+      loanId = await g.debts.create(
+        name: 'Bank loan',
+        creditor: 'Equity Bank',
+        startingBalance: const Money(300000),
+        minimumPayment: const Money(30000),
+        dueDay: 5,
+      );
+      friendId = await g.debts.create(
+        name: 'Friend',
+        startingBalance: const Money(20000),
+      );
+      final d = await debt(loanId);
+      expect(d.balance, const Money(300000));
+      expect(d.creditor, 'Equity Bank');
+      expect(d.nextDueDate, isNotNull);
+      expect(d.isPaidOff, isFalse);
+      expect((await g.account('Bank')).balance, const Money(500000));
+    });
+
+    test('a payment is one expense; only principal lowers the debt', () async {
+      await pay(loanId, principal: 40000, interest: 8000, fee: 2000);
+      final d = await debt(loanId);
+      expect(d.balance, const Money(260000));
+      expect(d.interestPaid, const Money(8000));
+      expect(d.feesPaid, const Money(2000));
+      expect((await g.account('Bank')).balance, const Money(450000));
+      final history = await g.debts.payments(loanId);
+      expect(history.single.total, const Money(50000));
+      expect(history.single.principal, const Money(40000));
+    });
+
+    test('a retried payment counts once', () async {
+      final op = _uuid.v4();
+      await pay(loanId, principal: 10000, op: op);
+      await pay(loanId, principal: 10000, op: op);
+      expect((await debt(loanId)).balance, const Money(250000));
+      expect((await g.account('Bank')).balance, const Money(440000));
+      await expectLater(
+        pay(loanId, principal: 12000, op: op),
+        throwsA(_failure(DataFailureCode.idempotencyReused)),
+      );
+    });
+
+    test(
+      'principal cannot exceed what is owed; interest alone is fine',
+      () async {
+        await expectLater(
+          pay(loanId, principal: 250001),
+          throwsA(_failure(DataFailureCode.validation)),
+        );
+        await pay(loanId, interest: 3000);
+        expect((await debt(loanId)).balance, const Money(250000));
+        await expectLater(
+          pay(loanId),
+          throwsA(_failure(DataFailureCode.validation)),
+        );
+      },
+    );
+
+    test('paying it off, and reversing the payment reopens it', () async {
+      await pay(friendId, principal: 20000);
+      expect((await debt(friendId)).isPaidOff, isTrue);
+      final entry = (await g.tx.page(accountId: bank.id, limit: 5)).entries
+          .firstWhere(
+            (e) =>
+                e.type == TransactionType.expense &&
+                e.signedAmount == const Money(-20000),
+          );
+      expect(entry.signedAmount, const Money(-20000));
+      await g.tx.reverse(
+        operationId: _uuid.v4(),
+        transactionId: entry.id,
+        reason: 'by mistake',
+      );
+      final d = await debt(friendId);
+      expect(d.balance, const Money(20000));
+      expect(d.isPaidOff, isFalse);
+      expect(
+        (await g.debts.payments(friendId)).where((p) => !p.counts),
+        hasLength(1),
+      );
+    });
+
+    test('editing and archiving', () async {
+      await expectLater(
+        g.debts.update(
+          id: loanId,
+          name: 'Loan',
+          startingBalance: const Money(10000),
+        ),
+        throwsA(_failure(DataFailureCode.validation)),
+      );
+      await g.debts.update(
+        id: loanId,
+        name: 'Loan',
+        startingBalance: const Money(350000),
+      );
+      expect((await debt(loanId)).balance, const Money(300000));
+      await g.debts.setArchived(friendId, archived: true);
+      expect((await debt(friendId)).isArchived, isTrue);
+      await expectLater(
+        pay(friendId, principal: 1000),
+        throwsA(_failure(DataFailureCode.conflict)),
+      );
+      await g.debts.setArchived(friendId, archived: false);
+      await pay(friendId, principal: 1000);
+    });
+
+    test('another user cannot see or pay these debts', () async {
+      final other = _Session('debts-other');
+      await other.auth.signUp(
+        email: other.email,
+        password: _password,
+        fullName: 'Other',
+      );
+      await other.profile.completeOnboarding();
+      await other.accounts.create(
+        name: 'Wallet',
+        type: AccountType.cash,
+        openingBalance: const Money(10000),
+      );
+      final wallet = await other.account('Wallet');
+      expect((await other.debts.overview()).debts, isEmpty);
+      await expectLater(
+        other.debts.recordPayment(
+          operationId: _uuid.v4(),
+          debtId: loanId,
+          accountId: wallet.id,
+          principal: const Money(1000),
+          interest: const Money(0),
+          fee: const Money(0),
+          date: today,
+        ),
+        throwsA(_failure(DataFailureCode.notFound)),
+      );
+    });
+
+    test('debts are read-only once account deletion is requested', () async {
+      await g.profile.requestDeletion();
+      await expectLater(
+        g.debts.create(name: 'Late', startingBalance: const Money(1000)),
+        throwsA(_failure(DataFailureCode.readOnly)),
+      );
+      await expectLater(
+        pay(loanId, principal: 1000),
+        throwsA(_failure(DataFailureCode.readOnly)),
+      );
+      expect((await g.debts.overview()).debts, isNotEmpty);
     });
   });
 
