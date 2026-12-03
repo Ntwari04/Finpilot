@@ -46,7 +46,10 @@ Verified on the device: **change category** on an entry (Taxi to Transport; the 
 The AI Manager found nothing to suggest for this person because the entries had no earlier categories to learn from; approving a suggestion was not exercised on the device (widget- and database-tested).
 ### Sixth pass (2026-12-03)
 Verified on the device: the **read-only message** (with deletion pending, Add account says "Your account is read-only while deletion is pending. Cancel the deletion to make changes."; Cancel deletion restores it); **forgot password**: an empty field is refused, the error clears as you type, and an address with no account gets the same "If an account exists for that address, we have sent a link" answer, so it does not reveal who has an account; **sign-up** with all fields empty names each missing field; **isolation**: a second person signed up on the same phone sees no accounts, activity, goals, debts or reminders of the first.
-Not covered: TalkBack, signing back in as the first person after the second, a real phone on a real network.
+### Seventh pass (2026-12-03)
+Verified on the device with a new person (Bob): account and three "Taxi" expenses (two put in Transport, one left without a category). **AI Manager** suggested Transport for the third with "Fairly sure (67%)", the reason "You put all 2 earlier entries described as "Taxi" in Transport." and "Based on 2 earlier entries"; before approval the database had no category change for the entry, and after "Put in Transport" it had exactly one. Buttons offered: Put in Transport, Choose another, Dismiss.
+**Accessibility sweep (not TalkBack itself):** on the overview, accounts, activity, plan, settings and reminders screens every tappable element has a label. Text fields could not be judged from the uiautomator dump, which does not show field labels; the code gives each a `labelText`. TalkBack is installed on the emulator but was not driven.
+Not covered: TalkBack spoken output, signing back in as the first person after the second, a real phone on a real network.
 
 ## Release-blocking checks (TDS section 15)
 | # | Check | Status | Evidence |
