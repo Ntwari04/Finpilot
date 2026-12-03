@@ -35,6 +35,7 @@ Future<void> pumpApp(
   final fixture = ledger ?? LedgerFixture();
   await tester.pumpWidget(
     ProviderScope(
+      retry: (retryCount, error) => null,
       overrides: [
         authRepositoryProvider.overrideWithValue(auth),
         profileRepositoryProvider.overrideWithValue(profile),

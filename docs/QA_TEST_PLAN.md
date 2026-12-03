@@ -9,7 +9,7 @@ Status at 2026-12-03. "Automated" means it runs in `supabase test db`, `flutter 
 | Concurrency | same operation 12 ways in parallel, transfers, posting during reconciliation | `bash supabase/tests/concurrency.sh` (needs psql and `DATABASE_URL`) | pass |
 | Backup and restore | dump, restore to a scratch database, compare rows and balances, RLS intact | `bash scripts/backup-restore-drill.sh` | pass (local stack only) |
 | Load | many people posting and reading at once | `bash scripts/load-check.sh` | 10 clients: 0 failures, ~740 posts/s, reads ~126 tx/s (local, not a hosted-plan figure) |
-| App unit and widget | screens, flows, error mapping, read-only mode, offline queue | `flutter test` in `mobile/` | 515 pass |
+| App unit and widget | screens, flows, error mapping, read-only mode, offline queue | `flutter test` in `mobile/` | 520 pass |
 | App integration | the real repositories against the local database | `flutter test integration_test` with the local stack up | 140 pass |
 | Push sender logic | message shape, FCM error classification, service-account JWT | `node --test supabase/functions/send-push/fcm.test.ts` | 8 pass |
 | Static | analysis | `flutter analyze` | clean |
@@ -17,7 +17,7 @@ Status at 2026-12-03. "Automated" means it runs in `supabase test db`, `flutter 
 
 ## Emulator walk-through (2026-12-03)
 Debug APK built, installed on a Pixel 6 emulator, pointed at the local Supabase. Passed: cold start with an expired stored session (falls back to sign-in, no crash); create account; onboarding; first account with RWF 250,000; expense RWF 30,000 (balance 220,000, database row matches); **offline** (airplane mode): entry saved to the queue and the banner says balances do not include it; back online it was sent exactly once (balance 215,000, one row, idempotency key set); Reports shows RWF 35,000 spent and the drill-down lists both entries; AI Manager and Weekly review open and state their limits; Reminder settings honestly says push is not set up; wrong password gives "Email or password is incorrect."; correct sign-in restores the data; force-stop and relaunch stays signed in.
-**Finding:** with no connection the overview cards spin for 40 seconds or more instead of failing quickly with a retry (requests hang rather than error), and they kept spinning for about 30 seconds after the connection returned. Needs a request timeout (reads, about 15 s) so the existing error and retry states appear.
+**Finding (fixed the same day):** with no connection the overview cards spun for 40 seconds or more. Two causes: requests to a dead connection hang instead of failing, and Riverpod retries a failed provider up to 10 times while showing it as loading. Fixed with a 15-second deadline on every request (`TimeoutHttpClient`) and no automatic provider retries (every screen already has an error state with Try again). Re-run on the emulator: offline, the cards show "Balances could not be loaded." with Try again within 5 seconds; cold start offline shows "We could not load your profile." with Try again after about 15 seconds; queued entries sent exactly once on reconnect and the balance matched the database.
 Not covered by this walk-through: transfers, reconciliation, CSV import on a device (file picker), bills, goals, debts, budgets, account deletion, small screens, large text, TalkBack, dark mode.
 
 ## Release-blocking checks (TDS section 15)

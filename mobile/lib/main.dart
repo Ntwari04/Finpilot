@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app/app.dart';
 import 'core/config/app_config.dart';
+import 'core/network/timeout_http_client.dart';
 import 'core/security/secure_session_storage.dart';
 import 'features/accounts/data/supabase_accounts_repository.dart';
 import 'features/accounts/presentation/accounts_providers.dart';
@@ -52,6 +53,7 @@ Future<void> main() async {
   await Supabase.initialize(
     url: config.supabaseUrl,
     publishableKey: config.supabaseAnonKey,
+    httpClient: TimeoutHttpClient(),
     authOptions: FlutterAuthClientOptions(localStorage: SecureSessionStorage()),
   );
   final client = Supabase.instance.client;
@@ -66,6 +68,9 @@ Future<void> main() async {
 
   runApp(
     ProviderScope(
+      // Riverpod retries a failed provider up to 10 times and shows it as "loading" meanwhile; with a dead connection that
+      // is minutes of spinner. Every screen already has an error state with a Try again button, so fail once and show it.
+      retry: (retryCount, error) => null,
       overrides: [
         authRepositoryProvider.overrideWithValue(
           SupabaseAuthRepository(client),
