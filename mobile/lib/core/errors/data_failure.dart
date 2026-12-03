@@ -92,6 +92,22 @@ const _known = <String, DataFailure>{
     'That budget mode is not available.',
   ),
   'INVALID_MONTH': DataFailure(DataFailureCode.validation, 'Choose a month.'),
+  'SUGGESTION_NOT_FOUND': DataFailure(
+    DataFailureCode.notFound,
+    'That suggestion could not be found.',
+  ),
+  'SUGGESTION_ALREADY_DECIDED': DataFailure(
+    DataFailureCode.conflict,
+    'You have already decided on that suggestion.',
+  ),
+  'INVALID_DECISION': DataFailure(
+    DataFailureCode.validation,
+    'Choose approve or dismiss.',
+  ),
+  'INVALID_STATUS': DataFailure(
+    DataFailureCode.validation,
+    'That list is not available.',
+  ),
   'INVALID_KIND': DataFailure(
     DataFailureCode.validation,
     'Choose spending or income.',

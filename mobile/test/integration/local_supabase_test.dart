@@ -14,6 +14,8 @@ import 'dart:typed_data';
 import 'package:finpilot/core/errors/data_failure.dart';
 import 'package:finpilot/features/accounts/data/supabase_accounts_repository.dart';
 import 'package:finpilot/features/accounts/domain/account.dart';
+import 'package:finpilot/features/ai/data/supabase_ai_repository.dart';
+import 'package:finpilot/features/ai/domain/ai_suggestion.dart';
 import 'package:finpilot/features/auth/data/supabase_auth_repository.dart';
 import 'package:finpilot/features/auth/domain/auth_repository.dart';
 import 'package:finpilot/features/bills/data/supabase_recurring_repository.dart';
@@ -77,6 +79,7 @@ class _Session {
     debts = SupabaseDebtsRepository(client);
     notifications = SupabaseNotificationsRepository(client);
     reports = SupabaseReportsRepository(client);
+    ai = SupabaseAiRepository(client);
   }
 
   late final String email;
@@ -93,6 +96,7 @@ class _Session {
   late final SupabaseDebtsRepository debts;
   late final SupabaseNotificationsRepository notifications;
   late final SupabaseReportsRepository reports;
+  late final SupabaseAiRepository ai;
 
   Future<Account> account(String name) async =>
       (await accounts.list()).firstWhere((a) => a.name == name);
@@ -3786,6 +3790,171 @@ void main() {
         46000,
       );
     });
+  });
+
+  group('AI suggestions against the real database', () {
+    final g = _Session('ai');
+    late Account bank;
+    late Category food;
+    late Category transport;
+
+    Future<LedgerEntry> entry(String note, {int? amount}) async =>
+        (await g.tx.page(accountId: bank.id, limit: 50)).entries.firstWhere(
+          (e) =>
+              e.description == note &&
+              (amount == null || e.amount.amount == amount),
+        );
+
+    test('nothing is suggested without history', () async {
+      await g.auth.signUp(
+        email: g.email,
+        password: _password,
+        fullName: 'AI User',
+      );
+      await g.profile.completeOnboarding();
+      await g.accounts.create(
+        name: 'Bank',
+        type: AccountType.bank,
+        openingBalance: const Money(500000),
+      );
+      bank = await g.account('Bank');
+      final cats = await g.tx.categories();
+      food = cats.firstWhere((x) => x.kind == CategoryKind.expense);
+      transport = cats.lastWhere((x) => x.kind == CategoryKind.expense);
+
+      await _post(g, bank, 1000, TransactionType.expense, note: 'Market');
+      expect(await g.ai.findSuggestions(), 0);
+      expect(await g.ai.suggestions(SuggestionStatus.pending), isEmpty);
+    });
+
+    test('earlier categorising leads to a suggestion with its reason', () async {
+      for (var i = 0; i < 3; i++) {
+        await _post(
+          g,
+          bank,
+          2000 + i,
+          TransactionType.expense,
+          note: 'Market',
+          categoryId: food.id,
+        );
+      }
+      await _post(g, bank, 6000, TransactionType.expense, note: 'Market');
+      // The very first Market entry (1,000) is still uncategorised, so it is a candidate too.
+      expect(await g.ai.findSuggestions(), 2);
+      final pending = await g.ai.suggestions(SuggestionStatus.pending);
+      expect(pending, hasLength(2));
+      final s = pending.firstWhere((x) => x.entry.amount.amount == 6000);
+      expect(s.suggestedCategoryId, food.id);
+      expect(s.confidence, inInclusiveRange(60, 80));
+      expect(s.reason, contains('Market'));
+      expect(s.evidenceCount, greaterThanOrEqualTo(3));
+      expect(s.isStale, isFalse);
+      expect(s.status, SuggestionStatus.pending);
+    });
+
+    test('asking again creates nothing, and nothing has changed yet', () async {
+      expect(await g.ai.findSuggestions(), 0);
+      expect((await entry('Market', amount: 6000)).categoryId, isNull);
+      expect(
+        (await g.account('Bank')).balance,
+        const Money(500000 - 1000 - 6000 - 2000 - 2001 - 2002),
+      );
+    });
+
+    test('approving sets the category, and only then', () async {
+      final s = (await g.ai.suggestions(
+        SuggestionStatus.pending,
+      )).firstWhere((x) => x.entry.amount.amount == 6000);
+      expect(
+        await g.ai.decide(suggestionId: s.id, approve: true),
+        DecisionResult.approved,
+      );
+      expect((await entry('Market', amount: 6000)).categoryId, food.id);
+      final approved = await g.ai.suggestions(SuggestionStatus.approved);
+      expect(approved.single.appliedCategoryName, food.name);
+      expect(
+        (await g.reports.month(
+          DateTime.now(),
+        )).spending.any((l) => l.categoryId == food.id),
+        isTrue,
+      );
+      await expectLater(
+        g.ai.decide(suggestionId: s.id, approve: true),
+        throwsA(_failure(DataFailureCode.conflict)),
+      );
+    });
+
+    test('a different category can be chosen instead', () async {
+      final s = (await g.ai.suggestions(SuggestionStatus.pending)).single;
+      expect(
+        await g.ai.decide(
+          suggestionId: s.id,
+          approve: true,
+          categoryId: transport.id,
+        ),
+        DecisionResult.approved,
+      );
+      expect((await entry('Market', amount: 1000)).categoryId, transport.id);
+    });
+
+    test('dismissing changes nothing and is not offered again', () async {
+      await _post(g, bank, 7000, TransactionType.expense, note: 'Market');
+      expect(await g.ai.findSuggestions(), 1);
+      final s = (await g.ai.suggestions(SuggestionStatus.pending)).single;
+      expect(
+        await g.ai.decide(suggestionId: s.id, approve: false),
+        DecisionResult.dismissed,
+      );
+      expect((await entry('Market', amount: 7000)).categoryId, isNull);
+      expect(await g.ai.findSuggestions(), 0);
+      expect(await g.ai.suggestions(SuggestionStatus.dismissed), hasLength(1));
+    });
+
+    test('a suggestion for an entry changed since only expires', () async {
+      await _post(g, bank, 8000, TransactionType.expense, note: 'Market');
+      expect(await g.ai.findSuggestions(), 1);
+      final mine = await entry('Market', amount: 8000);
+      await g.tx.setCategory(transactionId: mine.id, categoryId: transport.id);
+      final s = (await g.ai.suggestions(SuggestionStatus.pending)).single;
+      expect(s.isStale, isTrue);
+      expect(
+        await g.ai.decide(suggestionId: s.id, approve: true),
+        DecisionResult.expired,
+      );
+      expect((await entry('Market', amount: 8000)).categoryId, transport.id);
+      expect(await g.ai.suggestions(SuggestionStatus.expired), hasLength(1));
+    });
+
+    test('another user sees and can decide nothing of it', () async {
+      final o = _Session('ai-other');
+      await o.auth.signUp(
+        email: o.email,
+        password: _password,
+        fullName: 'Other AI User',
+      );
+      await o.profile.completeOnboarding();
+      expect(await o.ai.findSuggestions(), 0);
+      expect(await o.ai.suggestions(SuggestionStatus.pending), isEmpty);
+      expect(await o.ai.suggestions(SuggestionStatus.approved), isEmpty);
+      final someone = (await g.ai.suggestions(SuggestionStatus.approved)).first;
+      await expectLater(
+        o.ai.decide(suggestionId: someone.id, approve: false),
+        throwsA(_failure(DataFailureCode.notFound)),
+      );
+    });
+
+    test(
+      'while account deletion is pending, suggestions are read-only',
+      () async {
+        await _post(g, bank, 9000, TransactionType.expense, note: 'Market');
+        await g.profile.requestDeletion();
+        expect(await g.ai.suggestions(SuggestionStatus.approved), isNotEmpty);
+        await expectLater(
+          g.ai.findSuggestions(),
+          throwsA(_failure(DataFailureCode.readOnly)),
+        );
+      },
+    );
   });
 
   group('account deletion lifecycle', () {

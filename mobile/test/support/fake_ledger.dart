@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:finpilot/core/errors/data_failure.dart';
 import 'package:finpilot/features/accounts/domain/account.dart';
+import 'package:finpilot/features/ai/domain/ai_suggestion.dart';
 import 'package:finpilot/features/accounts/domain/accounts_repository.dart';
 import 'package:finpilot/features/bills/domain/recurring.dart';
 import 'package:finpilot/features/debts/domain/debt.dart';
@@ -2401,6 +2402,204 @@ class _FakeEntry {
   final int day;
 }
 
+/// Suggests categories the way the server does (from earlier categorised entries with the same description) but
+/// reads the fake ledger, and applies an approved category through the same fake used for manual changes.
+/// Tests can also add suggestions directly.
+class FakeAiRepository implements AiRepository {
+  FakeAiRepository(this.ledger);
+
+  final FakeLedger ledger;
+  final List<_FakeSuggestion> _items = [];
+  int _seq = 0;
+  bool failList = false;
+  bool failFind = false;
+  bool failDecide = false;
+  final List<({String id, bool approve, String? categoryId})> decisions = [];
+  int findCalls = 0;
+  final List<_FakeSuggestion> _toFind = [];
+
+  /// A suggestion that already exists.
+  void add({
+    required String description,
+    required int amount,
+    required String suggestedCategoryId,
+    required String suggestedCategoryName,
+    int confidence = 75,
+    String reason =
+        'You put all 3 earlier entries described as "Market" in Food.',
+    int evidence = 3,
+    SuggestionStatus status = SuggestionStatus.pending,
+    bool stale = false,
+    bool income = false,
+    String? appliedCategoryName,
+  }) => _items.add(
+    _build(
+      description: description,
+      amount: amount,
+      categoryId: suggestedCategoryId,
+      categoryName: suggestedCategoryName,
+      confidence: confidence,
+      reason: reason,
+      evidence: evidence,
+      status: status,
+      stale: stale,
+      income: income,
+      appliedName: appliedCategoryName,
+    ),
+  );
+
+  /// A suggestion that only appears when the person asks the AI Manager to look.
+  void addWhenFound({
+    required String description,
+    required int amount,
+    required String suggestedCategoryId,
+    required String suggestedCategoryName,
+  }) => _toFind.add(
+    _build(
+      description: description,
+      amount: amount,
+      categoryId: suggestedCategoryId,
+      categoryName: suggestedCategoryName,
+      confidence: 75,
+      reason:
+          'You put all 3 earlier entries described as "$description" in $suggestedCategoryName.',
+      evidence: 3,
+      status: SuggestionStatus.pending,
+      stale: false,
+      income: false,
+      appliedName: null,
+    ),
+  );
+
+  _FakeSuggestion _build({
+    required String description,
+    required int amount,
+    required String categoryId,
+    required String categoryName,
+    required int confidence,
+    required String reason,
+    required int evidence,
+    required SuggestionStatus status,
+    required bool stale,
+    required bool income,
+    required String? appliedName,
+  }) => _FakeSuggestion(
+    id: 'sug-${++_seq}',
+    status: status,
+    description: description,
+    amount: amount,
+    categoryId: categoryId,
+    categoryName: categoryName,
+    confidence: confidence,
+    reason: reason,
+    evidence: evidence,
+    stale: stale,
+    income: income,
+    appliedName: appliedName,
+  );
+
+  Never _network() => throw const DataFailure(
+    DataFailureCode.network,
+    'Cannot reach FinPilot. Check your connection and try again.',
+  );
+
+  @override
+  Future<int> findSuggestions() async {
+    findCalls++;
+    if (failFind) _network();
+    final n = _toFind.length;
+    _items.addAll(_toFind);
+    _toFind.clear();
+    return n;
+  }
+
+  @override
+  Future<List<AiSuggestion>> suggestions(SuggestionStatus status) async {
+    if (failList) _network();
+    return [
+      for (final s in _items)
+        if (s.status == status) s.toModel(),
+    ];
+  }
+
+  @override
+  Future<DecisionResult> decide({
+    required String suggestionId,
+    required bool approve,
+    String? categoryId,
+  }) async {
+    decisions.add((id: suggestionId, approve: approve, categoryId: categoryId));
+    if (failDecide) _network();
+    final s = _items.firstWhere((x) => x.id == suggestionId);
+    if (!approve) {
+      s.status = SuggestionStatus.dismissed;
+      return DecisionResult.dismissed;
+    }
+    if (s.stale) {
+      s.status = SuggestionStatus.expired;
+      return DecisionResult.expired;
+    }
+    final chosen = categoryId ?? s.categoryId;
+    s.status = SuggestionStatus.approved;
+    s.appliedName = ledger.categoryList
+        .where((c) => c.id == chosen)
+        .map((c) => c.name)
+        .followedBy([s.categoryName])
+        .first;
+    return DecisionResult.approved;
+  }
+}
+
+class _FakeSuggestion {
+  _FakeSuggestion({
+    required this.id,
+    required this.status,
+    required this.description,
+    required this.amount,
+    required this.categoryId,
+    required this.categoryName,
+    required this.confidence,
+    required this.reason,
+    required this.evidence,
+    required this.stale,
+    required this.income,
+    required this.appliedName,
+  });
+
+  final String id;
+  SuggestionStatus status;
+  final String description;
+  final int amount;
+  final String categoryId;
+  final String categoryName;
+  final int confidence;
+  final String reason;
+  final int evidence;
+  final bool stale;
+  final bool income;
+  String? appliedName;
+
+  AiSuggestion toModel() => AiSuggestion(
+    id: id,
+    status: status,
+    entry: SuggestedEntry(
+      id: 'tx-$id',
+      description: description,
+      transactionType: income ? 'income' : 'expense',
+      amount: Money(amount),
+      date: DateTime(2026, 12, 2),
+      accountName: 'Bank',
+    ),
+    suggestedCategoryId: categoryId,
+    suggestedCategoryName: categoryName,
+    confidence: confidence,
+    reason: reason,
+    evidenceCount: evidence,
+    isStale: stale && status == SuggestionStatus.pending,
+    appliedCategoryName: appliedName,
+  );
+}
+
 /// A ledger plus all repositories wired to it.
 class LedgerFixture {
   LedgerFixture() {
@@ -2412,6 +2611,7 @@ class LedgerFixture {
     recurring = FakeRecurringRepository(ledger);
     goals = FakeGoalsRepository(ledger);
     debts = FakeDebtsRepository(ledger);
+    ai = FakeAiRepository(ledger);
   }
 
   final ledger = FakeLedger();
@@ -2423,6 +2623,7 @@ class LedgerFixture {
   late final FakeRecurringRepository recurring;
   late final FakeGoalsRepository goals;
   late final FakeDebtsRepository debts;
+  late final FakeAiRepository ai;
   final notifications = FakeNotificationsRepository();
   final reports = FakeReportsRepository();
   final picker = FakeCsvFilePicker();

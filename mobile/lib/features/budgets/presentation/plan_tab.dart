@@ -127,6 +127,8 @@ class _PlanBody extends ConsumerWidget {
         const _DebtsCard(),
         const SizedBox(height: 8),
         const _ReportsCard(),
+        const SizedBox(height: 8),
+        const _AiCard(),
         const SizedBox(height: 16),
         Semantics(
           header: true,
@@ -242,6 +244,25 @@ class _GoalsCard extends ConsumerWidget {
 }
 
 /// A link to the debts, with what is still owed. A debt payment is an ordinary expense.
+class _AiCard extends StatelessWidget {
+  const _AiCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: ListTile(
+        leading: const Icon(Icons.auto_awesome_outlined),
+        title: const Text('AI Manager'),
+        subtitle: const Text(
+          'Suggestions for your entries. Nothing changes until you approve.',
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => context.push(Routes.aiManager),
+      ),
+    );
+  }
+}
+
 class _ReportsCard extends StatelessWidget {
   const _ReportsCard();
 

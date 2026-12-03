@@ -15,6 +15,8 @@ import 'features/auth/presentation/auth_providers.dart';
 import 'features/bills/data/supabase_recurring_repository.dart';
 import 'features/bills/presentation/bills_providers.dart';
 import 'features/budgets/data/supabase_budget_repository.dart';
+import 'features/ai/data/supabase_ai_repository.dart';
+import 'features/ai/presentation/ai_providers.dart';
 import 'features/debts/data/supabase_debts_repository.dart';
 import 'features/debts/presentation/debts_providers.dart';
 import 'features/reports/data/supabase_reports_repository.dart';
@@ -87,6 +89,7 @@ Future<void> main() async {
         debtsRepositoryProvider.overrideWithValue(
           SupabaseDebtsRepository(client),
         ),
+        aiRepositoryProvider.overrideWithValue(SupabaseAiRepository(client)),
         reportsRepositoryProvider.overrideWithValue(
           SupabaseReportsRepository(client),
         ),
