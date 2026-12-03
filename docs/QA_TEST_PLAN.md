@@ -44,7 +44,9 @@ Verified on the device: removing a budget category (Food, RWF 30,000) takes it o
 Verified on the device: **change category** on an entry (Taxi to Transport; the ledger stays append-only, so the choice is a row in `transaction_category_changes`, not an edit of the entry); **reverse** (asks for a reason of at least 3 characters, adds a reversal entry of +RWF 5,000, the original stays, balance 172,500 to 177,500); **archive an account** (MoMo wallet disappears from the lists and the total).
 **Finding (fixed):** archiving an overdrawn account silently dropped its -RWF 15,800 from "Total across accounts" and the confirmation did not say so. The dialog now adds "Its balance of X will no longer be counted in your total." when the balance is not zero; widget test added.
 The AI Manager found nothing to suggest for this person because the entries had no earlier categories to learn from; approving a suggestion was not exercised on the device (widget- and database-tested).
-Not covered: TalkBack, the read-only message on a device (widget-tested only), a real phone on a real network.
+### Sixth pass (2026-12-03)
+Verified on the device: the **read-only message** (with deletion pending, Add account says "Your account is read-only while deletion is pending. Cancel the deletion to make changes."; Cancel deletion restores it); **forgot password**: an empty field is refused, the error clears as you type, and an address with no account gets the same "If an account exists for that address, we have sent a link" answer, so it does not reveal who has an account; **sign-up** with all fields empty names each missing field; **isolation**: a second person signed up on the same phone sees no accounts, activity, goals, debts or reminders of the first.
+Not covered: TalkBack, signing back in as the first person after the second, a real phone on a real network.
 
 ## Release-blocking checks (TDS section 15)
 | # | Check | Status | Evidence |
