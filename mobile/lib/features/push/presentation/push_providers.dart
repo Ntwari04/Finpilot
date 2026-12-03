@@ -12,7 +12,8 @@ final pushServiceProvider = Provider<PushService>(
 );
 
 final pushRepositoryProvider = Provider<PushRepository>(
-  (ref) => throw UnimplementedError('pushRepositoryProvider must be overridden'),
+  (ref) =>
+      throw UnimplementedError('pushRepositoryProvider must be overridden'),
 );
 
 final pushChoiceStoreProvider = Provider<PushChoiceStore>(
@@ -86,7 +87,8 @@ class PushController extends Notifier<PushState> {
       if (token == null) {
         state = state.copyWith(
           busy: false,
-          error: 'This phone could not be set up for push messages. Try again later.',
+          error:
+              'This phone could not be set up for push messages. Try again later.',
         );
         return;
       }
@@ -110,7 +112,8 @@ class PushController extends Notifier<PushState> {
     state = state.copyWith(busy: true, clearError: true);
     try {
       final token = await _service.currentToken();
-      if (token != null) await ref.read(pushRepositoryProvider).unregister(token);
+      if (token != null)
+        await ref.read(pushRepositoryProvider).unregister(token);
       await _service.forgetToken();
       await ref.read(pushChoiceStoreProvider).write(false);
       unawaited(_refreshes?.cancel());
@@ -141,7 +144,8 @@ class PushController extends Notifier<PushState> {
     if (!state.isAvailable) return;
     try {
       final token = await _service.currentToken();
-      if (token != null) await ref.read(pushRepositoryProvider).unregister(token);
+      if (token != null)
+        await ref.read(pushRepositoryProvider).unregister(token);
     } catch (_) {
       // The phone is dropped from the old person at the next registration of this token anyway.
     }

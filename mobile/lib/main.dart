@@ -101,7 +101,9 @@ Future<void> main() async {
         recurringRepositoryProvider.overrideWithValue(
           SupabaseRecurringRepository(client),
         ),
-        pushRepositoryProvider.overrideWithValue(SupabasePushRepository(client)),
+        pushRepositoryProvider.overrideWithValue(
+          SupabasePushRepository(client),
+        ),
         pushChoiceStoreProvider.overrideWithValue(SecurePushChoiceStore()),
         // pushServiceProvider is overridden here with the Firebase implementation once a Firebase project exists (docs/PUSH.md).
         outboxStoreProvider.overrideWithValue(outboxStore),

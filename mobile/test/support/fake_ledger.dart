@@ -2679,7 +2679,10 @@ class FakePushRepository implements PushRepository {
   @override
   Future<void> register(String token) async {
     if (failRegister) {
-      throw const DataFailure(DataFailureCode.network, 'Cannot reach FinPilot.');
+      throw const DataFailure(
+        DataFailureCode.network,
+        'Cannot reach FinPilot.',
+      );
     }
     registered.add(token);
   }
@@ -2687,7 +2690,10 @@ class FakePushRepository implements PushRepository {
   @override
   Future<void> unregister(String token) async {
     if (failUnregister) {
-      throw const DataFailure(DataFailureCode.network, 'Cannot reach FinPilot.');
+      throw const DataFailure(
+        DataFailureCode.network,
+        'Cannot reach FinPilot.',
+      );
     }
     unregistered.add(token);
   }

@@ -3801,16 +3801,22 @@ void main() {
     final b = _Session('push-b');
     const token = 'integration-token-aaaaaaaaaaaaaaaaaaaa';
 
-    test('a phone registers, repeats are harmless, bad tokens are refused', () async {
-      await a.auth.signUp(
-        email: a.email,
-        password: _password,
-        fullName: 'Push A',
-      );
-      await a.push.register(token);
-      await a.push.register(token);
-      await expectLater(a.push.register('short'), throwsA(_failure(DataFailureCode.validation)));
-    });
+    test(
+      'a phone registers, repeats are harmless, bad tokens are refused',
+      () async {
+        await a.auth.signUp(
+          email: a.email,
+          password: _password,
+          fullName: 'Push A',
+        );
+        await a.push.register(token);
+        await a.push.register(token);
+        await expectLater(
+          a.push.register('short'),
+          throwsA(_failure(DataFailureCode.validation)),
+        );
+      },
+    );
 
     test('tokens cannot be read or written directly', () async {
       await expectLater(

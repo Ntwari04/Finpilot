@@ -122,18 +122,19 @@ void main() {
     expect(_isOn(tester), isFalse);
   });
 
-  testWidgets('a saved choice shows the switch on; turning it off unregisters', (
-    tester,
-  ) async {
-    final f = await _start(tester, storedChoice: true);
-    expect(_isOn(tester), isTrue);
-    await tester.tap(_switch);
-    await tester.pumpAndSettle();
-    expect(f.pushRepository.unregistered, [_token]);
-    expect(f.pushService.forgotten, isTrue);
-    expect(f.pushStore.value, isFalse);
-    expect(_isOn(tester), isFalse);
-  });
+  testWidgets(
+    'a saved choice shows the switch on; turning it off unregisters',
+    (tester) async {
+      final f = await _start(tester, storedChoice: true);
+      expect(_isOn(tester), isTrue);
+      await tester.tap(_switch);
+      await tester.pumpAndSettle();
+      expect(f.pushRepository.unregistered, [_token]);
+      expect(f.pushService.forgotten, isTrue);
+      expect(f.pushStore.value, isFalse);
+      expect(_isOn(tester), isFalse);
+    },
+  );
 
   testWidgets('if turning off cannot reach FinPilot it stays on and says so', (
     tester,
