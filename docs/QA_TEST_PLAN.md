@@ -38,7 +38,9 @@ Findings, none blocking, all handled the same day:
 ### Third pass (2026-12-03, new build with the fixes)
 Verified on the device: a validation message disappears as soon as the field is corrected (Add goal); the debt payment dialog warns "MoMo wallet will be overdrawn by RWF 15,800." before saving; a Food budget of RWF 30,000 was assigned and shows "RWF 30,000 left"; trying 500,000 is refused with "That is more than is available to allocate this month."; dark mode looks right on the overview.
 **Finding (fixed):** at 1.8 times text size the "This month" card on the overview ran off the right edge (label and amount side by side). Same pattern existed on the reports summary, plan summary, bill details and reconciliation. Fixed with one shared `LabelValueRow` that wraps both sides; a widget test covers a 2x text scale on a 360 pixel screen. Re-checked on the device: the overview card wraps cleanly; no overflow was logged while opening the other tabs. Not every screen was inspected by eye at large text.
-Not covered: removing a budget category, CSV import on a device (file picker), small screens, TalkBack, the read-only message on a device (widget-tested only).
+### Fourth pass (2026-12-03)
+Verified on the device: removing a budget category (Food, RWF 30,000) takes it off the plan and the database allocation is gone. **CSV import through the real Android file picker**: a 4-row statement with a header was read with the right columns and date format; the in-file repeated reference was recognised, so "Import 3 transactions" posted three entries (database total RWF 63,500) and the account total moved from 130,200 to 166,700; re-choosing the same file said "This exact file was imported before (3 new, 1 already there)" and offered nothing to import. **Small screen** (600 by 1024 pixels at 240 dpi): overview, accounts, activity and plan tabs fit with no overflow logged.
+Not covered: TalkBack, the read-only message on a device (widget-tested only), a very small or very large real phone, a real network.
 
 ## Release-blocking checks (TDS section 15)
 | # | Check | Status | Evidence |
