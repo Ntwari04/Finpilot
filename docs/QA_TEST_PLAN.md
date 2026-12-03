@@ -13,12 +13,29 @@ Status at 2026-12-03. "Automated" means it runs in `supabase test db`, `flutter 
 | App integration | the real repositories against the local database | `flutter test integration_test` with the local stack up | 140 pass |
 | Push sender logic | message shape, FCM error classification, service-account JWT | `node --test supabase/functions/send-push/fcm.test.ts` | 8 pass |
 | Static | analysis | `flutter analyze` | clean |
-| Device | Android emulator (Pixel 6, Android 13) against the local stack, driven by hand through adb | manual, 2026-12-03 | pass with 1 finding, see below; **real phone not done** |
+| Device | Android emulator (Pixel 6, Android 13) against the local stack, driven by hand through adb | manual, 2026-12-03 | pass with findings, see below; **real phone not done** |
 
 ## Emulator walk-through (2026-12-03)
 Debug APK built, installed on a Pixel 6 emulator, pointed at the local Supabase. Passed: cold start with an expired stored session (falls back to sign-in, no crash); create account; onboarding; first account with RWF 250,000; expense RWF 30,000 (balance 220,000, database row matches); **offline** (airplane mode): entry saved to the queue and the banner says balances do not include it; back online it was sent exactly once (balance 215,000, one row, idempotency key set); Reports shows RWF 35,000 spent and the drill-down lists both entries; AI Manager and Weekly review open and state their limits; Reminder settings honestly says push is not set up; wrong password gives "Email or password is incorrect."; correct sign-in restores the data; force-stop and relaunch stays signed in.
 **Finding (fixed the same day):** with no connection the overview cards spun for 40 seconds or more. Two causes: requests to a dead connection hang instead of failing, and Riverpod retries a failed provider up to 10 times while showing it as loading. Fixed with a 15-second deadline on every request (`TimeoutHttpClient`) and no automatic provider retries (every screen already has an error state with Try again). Re-run on the emulator: offline, the cards show "Balances could not be loaded." with Try again within 5 seconds; cold start offline shows "We could not load your profile." with Try again after about 15 seconds; queued entries sent exactly once on reconnect and the balance matched the database.
-Not covered by this walk-through: transfers, reconciliation, CSV import on a device (file picker), bills, goals, debts, budgets, account deletion, small screens, large text, TalkBack, dark mode.
+
+### Second pass: more flows (2026-12-03, same emulator)
+Passed, each checked on screen and against the database:
+- **Transfer** RWF 5,000 between two accounts: both entries created with the same description, total across accounts unchanged, not counted as spending. The overdraft warning appears when the amount is above the balance.
+- **Reconciliation**: entered 4,200 against a calculated 5,000; the preview showed -RWF 800 and posted nothing; confirming posted one adjustment linked to a reconciliation run, and the account shows "Verified balance".
+- **Bill**: Rent RWF 80,000 monthly from Bank of Kigali. "Coming up" shows this month's and next month's due dates; Record payment posted one expense (Bank of Kigali 216,000 to 136,000, matches) and moved the item to "Paid or skipped".
+- **Savings goal**: Laptop target 300,000; setting aside 50,000 shows 16 percent and one history line; the goal says it does not move money between accounts.
+- **Debt**: Phone loan 60,000; a payment of 10,000 from MoMo wallet (balance 4,200) was recorded as one expense. By design (migration 008) the ledger allows negative balances and flags them: the account shows "-RWF 5,800 Overdrawn" and the overview says "MoMo wallet is overdrawn."
+- **Forecast income**: "Plan with expected income" is labelled as a forecast that is never counted as received.
+- **Account deletion**: the confirmation explains 30 days read-only; the overview and settings show "Account deletion scheduled" with Cancel deletion; adding an account is blocked; Cancel deletion clears both profile columns.
+
+Findings, none blocking:
+1. **Stale validation message** (minor, not fixed): a validation error stays visible after the field becomes valid, until the next submit. Seen on sign-up, the transfer amount and the goal amount. Fix: validate again as the person types after the first error (`AutovalidateMode.onUserInteraction`).
+2. **Debt payment from an account that cannot cover it gives no warning** (unlike transfers). The result is flagged afterwards, but a heads-up before saving would match the transfer screen.
+3. **Bill row still says "next Dec 3" after that date's payment was recorded** (looks like the schedule row is not refreshed or computes the next date from the unpaid occurrence); check whether the row should say "next Jan 3".
+4. Add account while read-only does nothing visible; a short message would explain why.
+
+Not covered by the walk-through: CSV import on a device (file picker), budget category editing, small screens, large text, TalkBack, dark mode.
 
 ## Release-blocking checks (TDS section 15)
 | # | Check | Status | Evidence |
