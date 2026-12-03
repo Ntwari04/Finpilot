@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:finpilot/core/errors/data_failure.dart';
 import 'package:finpilot/features/accounts/domain/account.dart';
 import 'package:finpilot/features/ai/domain/ai_suggestion.dart';
+import 'package:finpilot/features/ai/domain/weekly_review.dart';
 import 'package:finpilot/features/accounts/domain/accounts_repository.dart';
 import 'package:finpilot/features/bills/domain/recurring.dart';
 import 'package:finpilot/features/debts/domain/debt.dart';
@@ -2502,6 +2503,46 @@ class FakeAiRepository implements AiRepository {
     DataFailureCode.network,
     'Cannot reach FinPilot. Check your connection and try again.',
   );
+
+  /// Review findings the fake returns (the same for every week). The week itself is worked out from today, as the
+  /// database does: Monday to Sunday, the latest finished week by default.
+  List<Finding> reviewFindings = const [];
+  bool failReview = false;
+  final List<DateTime?> reviewCalls = [];
+
+  static DateTime _monday(DateTime d) =>
+      DateTime(d.year, d.month, d.day - (d.weekday - 1));
+
+  @override
+  Future<WeeklyReview> weeklyReview(DateTime? weekStart) async {
+    reviewCalls.add(weekStart);
+    if (failReview) _network();
+    final now = DateTime.now();
+    final latest = _monday(
+      DateTime(now.year, now.month, now.day),
+    ).subtract(const Duration(days: 7));
+    final start = weekStart == null ? latest : _monday(weekStart);
+    if (start.isAfter(latest)) {
+      throw const DataFailure(
+        DataFailureCode.validation,
+        'Choose a week that has finished.',
+      );
+    }
+    final end = start.add(const Duration(days: 6));
+    return WeeklyReview(
+      weekStart: start,
+      weekEnd: end,
+      title: 'Week of ${start.day}/${start.month} to ${end.day}/${end.month}',
+      isLatest: start == latest,
+      previousWeekStart: start.subtract(const Duration(days: 7)),
+      nextWeekStart: start == latest
+          ? null
+          : start.add(const Duration(days: 7)),
+      dataThrough: null,
+      entryCount: reviewFindings.length,
+      findings: reviewFindings,
+    );
+  }
 
   @override
   Future<int> findSuggestions() async {

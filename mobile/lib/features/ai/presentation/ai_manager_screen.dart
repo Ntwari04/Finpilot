@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../../app/router_redirect.dart';
 import '../../../core/errors/data_failure.dart';
 import '../../budgets/presentation/plan_tab.dart' show refreshBudgets;
 import '../../profile/presentation/profile_providers.dart';
@@ -132,6 +134,18 @@ class _AiManagerScreenState extends ConsumerState<AiManagerScreen> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
           children: [
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.event_note_outlined),
+                title: const Text('Weekly review'),
+                subtitle: const Text(
+                  'What happened last week and what is coming up, with the records behind it.',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.push(Routes.weeklyReview),
+              ),
+            ),
+            const SizedBox(height: 8),
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),

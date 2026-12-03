@@ -16,6 +16,7 @@ import 'package:finpilot/features/accounts/data/supabase_accounts_repository.dar
 import 'package:finpilot/features/accounts/domain/account.dart';
 import 'package:finpilot/features/ai/data/supabase_ai_repository.dart';
 import 'package:finpilot/features/ai/domain/ai_suggestion.dart';
+import 'package:finpilot/features/ai/domain/weekly_review.dart';
 import 'package:finpilot/features/auth/data/supabase_auth_repository.dart';
 import 'package:finpilot/features/auth/domain/auth_repository.dart';
 import 'package:finpilot/features/bills/data/supabase_recurring_repository.dart';
@@ -3924,6 +3925,51 @@ void main() {
       expect((await entry('Market', amount: 8000)).categoryId, transport.id);
       expect(await g.ai.suggestions(SuggestionStatus.expired), hasLength(1));
     });
+
+    test(
+      'the weekly review reads last week, labels every claim, and changes nothing',
+      () async {
+        final before = (await g.account('Bank')).balance;
+        await _post(
+          g,
+          bank,
+          4000,
+          TransactionType.expense,
+          note: 'Review shop',
+          date: DateTime.now().subtract(const Duration(days: 7)),
+        );
+        final r = await g.ai.weeklyReview(null);
+        expect(r.isLatest, isTrue);
+        expect(r.nextWeekStart, isNull);
+        expect(r.weekStart.weekday, DateTime.monday);
+        expect(r.weekEnd.difference(r.weekStart).inDays, 6);
+        final spending = r.findings.firstWhere((f) => f.kind == 'spending');
+        expect(spending.label, FindingLabel.actual);
+        expect(spending.amount, const Money(4000));
+        expect(spending.text, startsWith('You spent RWF 4,000 this week.'));
+        expect(spending.evidence.count, 1);
+        for (final f in r.findings) {
+          if (f.label != FindingLabel.uncertain) {
+            expect(f.evidence.count, greaterThan(0), reason: f.kind);
+          }
+        }
+        expect(r.findings.any((f) => f.kind == 'thin_week'), isTrue);
+
+        final earlier = await g.ai.weeklyReview(r.previousWeekStart);
+        expect(earlier.isLatest, isFalse);
+        expect(earlier.nextWeekStart, r.weekStart);
+
+        await expectLater(
+          g.ai.weeklyReview(DateTime.now()),
+          throwsA(_failure(DataFailureCode.validation)),
+        );
+        expect(
+          (await g.account('Bank')).balance,
+          before - const Money(4000),
+          reason: 'only the entry the test posted moved the balance',
+        );
+      },
+    );
 
     test('another user sees and can decide nothing of it', () async {
       final o = _Session('ai-other');

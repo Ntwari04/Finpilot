@@ -35,6 +35,7 @@ class Routes {
   static const debtEditPattern = '/debts/:id/edit';
   static const reports = '/reports';
   static const aiManager = '/ai';
+  static const weeklyReview = '/ai/review';
   static const reportEntriesPath = '/reports/entries';
 
   static String accountDetail(String id) => '/accounts/$id';

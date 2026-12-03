@@ -104,6 +104,10 @@ const _known = <String, DataFailure>{
     DataFailureCode.validation,
     'Choose approve or dismiss.',
   ),
+  'INVALID_WEEK': DataFailure(
+    DataFailureCode.validation,
+    'Choose a week that has finished.',
+  ),
   'INVALID_STATUS': DataFailure(
     DataFailureCode.validation,
     'That list is not available.',

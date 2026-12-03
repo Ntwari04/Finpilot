@@ -27,6 +27,7 @@ import '../features/onboarding/presentation/onboarding_screen.dart';
 import '../features/onboarding/presentation/splash_screen.dart';
 import '../features/outbox/presentation/outbox_screen.dart';
 import '../features/ai/presentation/ai_manager_screen.dart';
+import '../features/ai/presentation/weekly_review_screen.dart';
 import '../features/profile/presentation/profile_providers.dart';
 import '../features/reports/domain/report.dart';
 import '../features/reports/presentation/report_entries_screen.dart';
@@ -138,6 +139,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: Routes.aiManager,
         builder: (_, _) => const AiManagerScreen(),
+      ),
+      GoRoute(
+        path: Routes.weeklyReview,
+        builder: (_, _) => const WeeklyReviewScreen(),
       ),
       GoRoute(
         path: Routes.reportEntriesPath,

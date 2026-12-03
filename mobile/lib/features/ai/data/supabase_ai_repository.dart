@@ -2,6 +2,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 
 import '../../../core/errors/data_failure.dart';
 import '../domain/ai_suggestion.dart';
+import '../domain/weekly_review.dart';
 
 class SupabaseAiRepository implements AiRepository {
   SupabaseAiRepository(this._client);
@@ -15,6 +16,19 @@ class SupabaseAiRepository implements AiRepository {
       throw mapDataError(e);
     }
   }
+
+  @override
+  Future<WeeklyReview> weeklyReview(DateTime? weekStart) => _guard(() async {
+    final result = await _client.rpc(
+      'get_weekly_review',
+      params: {
+        'p_week_start': weekStart == null
+            ? null
+            : '${weekStart.year.toString().padLeft(4, '0')}-${weekStart.month.toString().padLeft(2, '0')}-${weekStart.day.toString().padLeft(2, '0')}',
+      },
+    );
+    return WeeklyReview.fromJson(Map<String, dynamic>.from(result as Map));
+  });
 
   @override
   Future<int> findSuggestions() => _guard(() async {

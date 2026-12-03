@@ -1,4 +1,5 @@
 import '../../../shared/money/money.dart';
+import 'weekly_review.dart';
 
 int _asInt(Object? value) {
   if (value is int) return value;
@@ -122,6 +123,10 @@ class AiSuggestion {
 }
 
 abstract class AiRepository {
+  /// The review for the week starting on [weekStart] (any day in it), or the latest finished week when null.
+  /// Read-only: it changes nothing.
+  Future<WeeklyReview> weeklyReview(DateTime? weekStart);
+
   /// Looks for new suggestions and returns how many were created. Changes no entries.
   Future<int> findSuggestions();
 
