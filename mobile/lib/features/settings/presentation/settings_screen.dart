@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../app/router_redirect.dart';
 import '../../auth/domain/auth_repository.dart';
 import '../../auth/presentation/auth_providers.dart';
 import '../../profile/domain/profile_repository.dart';
@@ -134,6 +135,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             subtitle: email == null ? null : Text(email),
           ),
           const Divider(),
+          ListTile(
+            leading: const Icon(Icons.notifications_outlined),
+            title: const Text('Reminder settings'),
+            subtitle: const Text(
+              'Bills, debts, goals, days ahead, quiet hours',
+            ),
+            onTap: () => context.push(Routes.notificationSettings),
+          ),
           ListTile(
             leading: const Icon(Icons.logout),
             title: const Text('Sign out'),

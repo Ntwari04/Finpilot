@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 
 import '../features/bills/presentation/bills_screen.dart';
 import '../features/debts/presentation/debt_detail_screen.dart';
+import '../features/notifications/presentation/notification_settings_screen.dart';
+import '../features/notifications/presentation/notifications_screen.dart';
 import '../features/debts/presentation/debt_form_screen.dart';
 import '../features/debts/presentation/debts_screen.dart';
 import '../features/goals/presentation/goal_detail_screen.dart';
@@ -119,6 +121,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: Routes.billEditPattern,
         builder: (_, state) =>
             ScheduleFormScreen(itemId: state.pathParameters['id']),
+      ),
+      GoRoute(
+        path: Routes.notifications,
+        builder: (_, _) => const NotificationsScreen(),
+      ),
+      GoRoute(
+        path: Routes.notificationSettings,
+        builder: (_, _) => const NotificationSettingsScreen(),
       ),
       GoRoute(path: Routes.debts, builder: (_, _) => const DebtsScreen()),
       // '/debts/new' must come before '/debts/:id' so "new" is not read as an id.

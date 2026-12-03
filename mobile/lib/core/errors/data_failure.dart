@@ -148,6 +148,18 @@ const _known = <String, DataFailure>{
     DataFailureCode.validation,
     'Enter a day of the month from 1 to 31.',
   ),
+  'INVALID_LEAD_DAYS': DataFailure(
+    DataFailureCode.validation,
+    'Choose between 0 and 14 days ahead.',
+  ),
+  'INVALID_QUIET_HOURS': DataFailure(
+    DataFailureCode.validation,
+    'Quiet hours must start and end at different times.',
+  ),
+  'NOTIFICATION_NOT_FOUND': DataFailure(
+    DataFailureCode.notFound,
+    'That reminder could not be found.',
+  ),
   'DEBT_NOT_FOUND': DataFailure(
     DataFailureCode.notFound,
     'That debt could not be found.',

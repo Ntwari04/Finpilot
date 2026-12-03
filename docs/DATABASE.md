@@ -54,6 +54,7 @@ Do not manually re-run individual migration statements against a database where 
 14. `014_recurring_income_and_bills.sql` (recurring income and bills, occurrences, payments)
 15. `015_savings_goals.sql` (savings goals and their contribution history)
 16. `016_debts.sql` (debts and their payment history)
+17. `017_notifications.sql` (in-app reminders, preferences, quiet hours)
 
 ## Important implementation notes
 
@@ -245,3 +246,14 @@ A debt is money the person owes. Its balance is the **principal still outstandin
 - Writes are blocked while account deletion is pending; reading stays allowed. Account purge removes debts and payments.
 - **Decisions to confirm:** interest is not accrued automatically (the balance moves only when a payment is recorded); a debt owed *to* the person is not modelled; borrowing more is recorded as a new debt; payments post without a category.
 - **Not done yet:** reminders (Phase 5), payoff projections (snowball or avalanche), automatic interest, choosing a category for payments.
+
+## Notifications and reminders
+
+A notification is a durable **record**; it is the source of truth. A push message (not built yet: it needs a Firebase project and a device) will be a copy of a record, sent no earlier than the record's `push_after`.
+
+- **Records** (`notifications`): kind (`bill_due`, `bill_overdue`, `debt_due`, `goal_due`), a title and body in plain words, the thing it is about (`recurring_occurrence`, `debt` or `savings_goal`) and its due date, `read_at`, and a **dedupe key** unique per person, so the same reminder is never created twice however often generation runs. Clients can only read the table; the person can mark records read through functions. Nothing here posts a transaction or changes a balance.
+- **Generation** (`generate_my_notifications`, called by the app when it opens or refreshes; `generate_all_notifications` for a service-role scheduler): a **bill** is reminded about when its occurrence is open, the schedule is active, it is not paid in full and it falls due from today up to the lead time (title says today, tomorrow or in N days; the body says what is left to pay). A bill past due and not paid in full gets one overdue reminder, for the last 30 days only. A **debt** is reminded about when it has a due day, a balance, is not archived, falls due within the lead time and nothing has been paid since the previous due date. A **savings goal** is reminded about when it has a target date within the lead time, is not archived and is not complete. Paused, skipped, paid, paid-off, archived and reached things are left alone.
+- **Preferences** (`notification_preferences`, defaults when never saved): bills, debts and goals on or off; lead time 0 to 14 days (default 3); quiet hours (off by default, 21:00 to 07:00 when switched on) as local times in the profile's time zone, which may run past midnight and may not start and end at the same time.
+- **Quiet hours** do not hide a record from the in-app inbox; they only move `push_after` to the end of the quiet period (the end itself is not quiet, the start is).
+- Everything is per person; generating, reading and marking read touch only the caller's rows. While account deletion is pending nothing is generated and nothing can be changed (reading works). Purging an account removes records and preferences.
+- **Not done yet:** push delivery (FCM, device tokens), budget-threshold reminders, income reminders, the weekly review (Phase 6 with the AI Manager), a retention limit on old records.

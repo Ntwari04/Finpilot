@@ -27,6 +27,8 @@ class Routes {
   static const goalNew = '/goals/new';
   static const goalPattern = '/goals/:id';
   static const goalEditPattern = '/goals/:id/edit';
+  static const notifications = '/notifications';
+  static const notificationSettings = '/notifications/settings';
   static const debts = '/debts';
   static const debtNew = '/debts/new';
   static const debtPattern = '/debts/:id';

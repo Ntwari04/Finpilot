@@ -8,6 +8,7 @@ import 'package:finpilot/features/accounts/domain/accounts_repository.dart';
 import 'package:finpilot/features/bills/domain/recurring.dart';
 import 'package:finpilot/features/debts/domain/debt.dart';
 import 'package:finpilot/features/goals/domain/savings_goal.dart';
+import 'package:finpilot/features/notifications/domain/app_notification.dart';
 import 'package:finpilot/features/budgets/domain/budget.dart';
 import 'package:finpilot/features/imports/domain/csv_import.dart';
 import 'package:finpilot/features/imports/domain/import_models.dart';
@@ -2082,6 +2083,146 @@ class _FakeDebt {
   bool archived = false;
 }
 
+/// Keeps reminders in memory. Tests add reminders that already exist, or ones that only appear when the app asks
+/// for any that have become due (as the database does), and a repeat request never adds them twice.
+class FakeNotificationsRepository implements NotificationsRepository {
+  final List<AppNotification> _items = [];
+  final List<AppNotification> _becomingDue = [];
+  NotificationPreferences _prefs = const NotificationPreferences();
+  int _seq = 0;
+
+  bool failInbox = false;
+  bool failGenerate = false;
+  int generateCalls = 0;
+  final List<String> markReadCalls = [];
+  int markAllCalls = 0;
+  final List<NotificationPreferences> savedPreferences = [];
+
+  AppNotification _make({
+    required String title,
+    required String body,
+    required NotificationKind kind,
+    required String entityType,
+    required String entityId,
+    bool read = false,
+  }) => AppNotification(
+    id: 'n-${++_seq}',
+    kind: kind,
+    title: title,
+    body: body,
+    entityType: entityType,
+    entityId: entityId,
+    createdAt: DateTime.now(),
+    isRead: read,
+  );
+
+  /// A reminder that already exists.
+  void add({
+    required String title,
+    String body = 'Details.',
+    NotificationKind kind = NotificationKind.billDue,
+    String entityType = 'recurring_occurrence',
+    String entityId = 'occ-1',
+    bool read = false,
+  }) => _items.insert(
+    0,
+    _make(
+      title: title,
+      body: body,
+      kind: kind,
+      entityType: entityType,
+      entityId: entityId,
+      read: read,
+    ),
+  );
+
+  /// A reminder the database will create the next time the app asks for due ones.
+  void addWhenDue({
+    required String title,
+    String body = 'Details.',
+    NotificationKind kind = NotificationKind.billDue,
+    String entityType = 'recurring_occurrence',
+    String entityId = 'occ-1',
+  }) => _becomingDue.add(
+    _make(
+      title: title,
+      body: body,
+      kind: kind,
+      entityType: entityType,
+      entityId: entityId,
+    ),
+  );
+
+  @override
+  Future<int> generate() async {
+    generateCalls++;
+    if (failGenerate) {
+      throw const DataFailure(DataFailureCode.network, 'No connection.');
+    }
+    final n = _becomingDue.length;
+    _items.insertAll(0, _becomingDue.reversed);
+    _becomingDue.clear();
+    return n;
+  }
+
+  @override
+  Future<NotificationInbox> inbox() async {
+    if (failInbox) {
+      throw const DataFailure(DataFailureCode.network, 'No connection.');
+    }
+    return NotificationInbox(
+      unread: _items.where((n) => !n.isRead).length,
+      items: List.of(_items),
+    );
+  }
+
+  void _replace(String id, AppNotification Function(AppNotification) f) {
+    final i = _items.indexWhere((n) => n.id == id);
+    if (i < 0) {
+      throw const DataFailure(
+        DataFailureCode.notFound,
+        'That reminder could not be found.',
+      );
+    }
+    _items[i] = f(_items[i]);
+  }
+
+  AppNotification _asRead(AppNotification n) => AppNotification(
+    id: n.id,
+    kind: n.kind,
+    title: n.title,
+    body: n.body,
+    entityType: n.entityType,
+    entityId: n.entityId,
+    dueOn: n.dueOn,
+    createdAt: n.createdAt,
+    isRead: true,
+  );
+
+  @override
+  Future<void> markRead(String id) async {
+    markReadCalls.add(id);
+    _replace(id, _asRead);
+  }
+
+  @override
+  Future<void> markAllRead() async {
+    markAllCalls++;
+    for (var i = 0; i < _items.length; i++) {
+      _items[i] = _asRead(_items[i]);
+    }
+  }
+
+  @override
+  Future<NotificationPreferences> preferences() async => _prefs;
+
+  @override
+  Future<void> savePreferences(NotificationPreferences preferences) async {
+    savedPreferences.add(preferences);
+    _prefs = preferences;
+  }
+}
+
 /// A ledger plus all repositories wired to it.
 class LedgerFixture {
   LedgerFixture() {
@@ -2104,6 +2245,7 @@ class LedgerFixture {
   late final FakeRecurringRepository recurring;
   late final FakeGoalsRepository goals;
   late final FakeDebtsRepository debts;
+  final notifications = FakeNotificationsRepository();
   final picker = FakeCsvFilePicker();
   final connectivity = FakeConnectivity();
   final outboxStore = InMemoryOutboxStore();

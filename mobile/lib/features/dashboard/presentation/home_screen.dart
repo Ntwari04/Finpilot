@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../app/router_redirect.dart';
 import '../../accounts/presentation/accounts_tab.dart';
 import '../../budgets/presentation/plan_tab.dart';
+import '../../notifications/presentation/notifications_providers.dart';
 import '../../profile/presentation/profile_providers.dart';
 import '../../transactions/presentation/activity_tab.dart';
 import 'overview_tab.dart';
@@ -26,6 +27,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final readOnly = ref.watch(readOnlyProvider);
+    final unread = ref.watch(unreadNotificationsProvider);
 
     Widget? fab;
     if (_index == 1) {
@@ -50,6 +52,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       appBar: AppBar(
         title: Text(_titles[_index]),
         actions: [
+          IconButton(
+            tooltip: unread > 0 ? 'Reminders, $unread unread' : 'Reminders',
+            icon: Badge(
+              isLabelVisible: unread > 0,
+              label: Text('$unread'),
+              child: const Icon(Icons.notifications_outlined),
+            ),
+            onPressed: () => context.push(Routes.notifications),
+          ),
           IconButton(
             tooltip: 'Settings',
             icon: const Icon(Icons.settings_outlined),

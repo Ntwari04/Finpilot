@@ -21,6 +21,8 @@ import 'package:finpilot/features/bills/domain/recurring.dart';
 import 'package:finpilot/features/debts/data/supabase_debts_repository.dart';
 import 'package:finpilot/features/debts/domain/debt.dart';
 import 'package:finpilot/features/goals/data/supabase_goals_repository.dart';
+import 'package:finpilot/features/notifications/data/supabase_notifications_repository.dart';
+import 'package:finpilot/features/notifications/domain/app_notification.dart';
 import 'package:finpilot/features/goals/domain/savings_goal.dart';
 import 'package:finpilot/features/budgets/data/supabase_budget_repository.dart';
 import 'package:finpilot/features/budgets/domain/budget.dart';
@@ -71,6 +73,7 @@ class _Session {
     recurring = SupabaseRecurringRepository(client);
     goals = SupabaseGoalsRepository(client);
     debts = SupabaseDebtsRepository(client);
+    notifications = SupabaseNotificationsRepository(client);
   }
 
   late final String email;
@@ -85,6 +88,7 @@ class _Session {
   late final SupabaseRecurringRepository recurring;
   late final SupabaseGoalsRepository goals;
   late final SupabaseDebtsRepository debts;
+  late final SupabaseNotificationsRepository notifications;
 
   Future<Account> account(String name) async =>
       (await accounts.list()).firstWhere((a) => a.name == name);
@@ -3367,6 +3371,161 @@ void main() {
         throwsA(_failure(DataFailureCode.readOnly)),
       );
       expect((await g.debts.overview()).debts, isNotEmpty);
+    });
+  });
+
+  group('reminders against the real database', () {
+    final g = _Session('reminders');
+    late Category housing;
+    final kigali = DateTime.now().toUtc().add(const Duration(hours: 2));
+    final today = DateTime(kigali.year, kigali.month, kigali.day);
+    DateTime inDays(int n) => DateTime(today.year, today.month, today.day + n);
+
+    test('bills, debts and goals coming up each get one reminder', () async {
+      await g.auth.signUp(
+        email: g.email,
+        password: _password,
+        fullName: 'Reminders User',
+      );
+      await g.profile.completeOnboarding();
+      housing = (await g.tx.categories()).firstWhere(
+        (c) => c.kind == CategoryKind.expense,
+      );
+      expect((await g.notifications.inbox()).items, isEmpty);
+      expect((await g.notifications.preferences()).leadDays, 3);
+
+      await g.recurring.create(
+        kind: RecurringKind.bill,
+        name: 'Rent',
+        amount: const Money(80000),
+        frequency: RecurringFrequency.monthly,
+        startDate: inDays(2),
+        categoryId: housing.id,
+      );
+      await g.recurring.create(
+        kind: RecurringKind.bill,
+        name: 'Far away',
+        amount: const Money(1000),
+        frequency: RecurringFrequency.monthly,
+        startDate: inDays(10),
+        categoryId: housing.id,
+      );
+      await g.debts.create(
+        name: 'Bank loan',
+        startingBalance: const Money(300000),
+        minimumPayment: const Money(30000),
+        dueDay: inDays(2).day,
+      );
+      await g.goals.create(
+        name: 'Phone',
+        target: const Money(300000),
+        targetDate: inDays(2),
+      );
+
+      expect(await g.notifications.generate(), 3);
+      final inbox = await g.notifications.inbox();
+      expect(inbox.unread, 3);
+      expect(inbox.items.map((n) => n.kind).toSet(), {
+        NotificationKind.billDue,
+        NotificationKind.debtDue,
+        NotificationKind.goalDue,
+      });
+      expect(
+        inbox.items.map((n) => n.title),
+        contains('Rent is due in 2 days'),
+      );
+    });
+
+    test('asking again creates nothing new', () async {
+      expect(await g.notifications.generate(), 0);
+      expect((await g.notifications.inbox()).items, hasLength(3));
+    });
+
+    test('reminders can be marked read, one or all', () async {
+      final first = (await g.notifications.inbox()).items.first;
+      await g.notifications.markRead(first.id);
+      expect((await g.notifications.inbox()).unread, 2);
+      await g.notifications.markAllRead();
+      expect((await g.notifications.inbox()).unread, 0);
+      expect(await g.notifications.generate(), 0);
+      await expectLater(
+        g.notifications.markRead(_uuid.v4()),
+        throwsA(_failure(DataFailureCode.notFound)),
+      );
+    });
+
+    test('preferences are saved and decide what is created', () async {
+      await expectLater(
+        g.notifications.savePreferences(
+          const NotificationPreferences(leadDays: 15),
+        ),
+        throwsA(_failure(DataFailureCode.validation)),
+      );
+      await expectLater(
+        g.notifications.savePreferences(
+          const NotificationPreferences(
+            quietHoursEnabled: true,
+            quietStart: '08:00',
+            quietEnd: '08:00',
+          ),
+        ),
+        throwsA(_failure(DataFailureCode.validation)),
+      );
+      await g.notifications.savePreferences(
+        const NotificationPreferences(
+          billsEnabled: false,
+          leadDays: 5,
+          quietHoursEnabled: true,
+          quietStart: '22:30',
+          quietEnd: '06:15',
+        ),
+      );
+      final saved = await g.notifications.preferences();
+      expect(saved.billsEnabled, isFalse);
+      expect(saved.leadDays, 5);
+      expect(saved.quietStart, '22:30');
+      expect(saved.quietEnd, '06:15');
+
+      await g.recurring.create(
+        kind: RecurringKind.bill,
+        name: 'Water',
+        amount: const Money(5000),
+        frequency: RecurringFrequency.monthly,
+        startDate: inDays(4),
+        categoryId: housing.id,
+      );
+      expect(await g.notifications.generate(), 0);
+      await g.notifications.savePreferences(saved.copyWith(billsEnabled: true));
+      expect(await g.notifications.generate(), 1);
+    });
+
+    test('another user sees none of it', () async {
+      final other = _Session('reminders-other');
+      await other.auth.signUp(
+        email: other.email,
+        password: _password,
+        fullName: 'Other',
+      );
+      await other.profile.completeOnboarding();
+      expect((await other.notifications.inbox()).items, isEmpty);
+      expect(await other.notifications.generate(), 0);
+      expect((await other.notifications.preferences()).leadDays, 3);
+      await expectLater(
+        other.notifications.markRead(
+          (await g.notifications.inbox()).items.first.id,
+        ),
+        throwsA(_failure(DataFailureCode.notFound)),
+      );
+    });
+
+    test('while deletion is pending reminders are readable only', () async {
+      await g.profile.requestDeletion();
+      expect(await g.notifications.generate(), 0);
+      expect((await g.notifications.inbox()).items, isNotEmpty);
+      await expectLater(
+        g.notifications.savePreferences(const NotificationPreferences()),
+        throwsA(_failure(DataFailureCode.readOnly)),
+      );
     });
   });
 

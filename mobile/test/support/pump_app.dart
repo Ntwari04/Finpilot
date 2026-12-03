@@ -5,6 +5,7 @@ import 'package:finpilot/features/bills/presentation/bills_providers.dart';
 import 'package:finpilot/features/budgets/presentation/budget_providers.dart';
 import 'package:finpilot/features/debts/presentation/debts_providers.dart';
 import 'package:finpilot/features/goals/presentation/goals_providers.dart';
+import 'package:finpilot/features/notifications/presentation/notifications_providers.dart';
 import 'package:finpilot/features/imports/presentation/import_providers.dart';
 import 'package:finpilot/features/outbox/presentation/outbox_providers.dart';
 import 'package:finpilot/features/profile/presentation/profile_providers.dart';
@@ -44,6 +45,9 @@ Future<void> pumpApp(
         recurringRepositoryProvider.overrideWithValue(fixture.recurring),
         goalsRepositoryProvider.overrideWithValue(fixture.goals),
         debtsRepositoryProvider.overrideWithValue(fixture.debts),
+        notificationsRepositoryProvider.overrideWithValue(
+          fixture.notifications,
+        ),
         csvFilePickerProvider.overrideWithValue(fixture.picker),
         outboxStoreProvider.overrideWithValue(fixture.outboxStore),
         connectivityMonitorProvider.overrideWithValue(fixture.connectivity),
