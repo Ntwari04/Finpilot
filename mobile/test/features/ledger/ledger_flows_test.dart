@@ -300,6 +300,29 @@ void main() {
         expect(find.text('Add your first account'), findsOneWidget);
       },
     );
+
+    testWidgets(
+      'archiving an account with a balance says it leaves the total',
+      (tester) async {
+        await _start(
+          tester,
+          seed: (f) => f.ledger.addAccount('Savings', opening: 25000),
+        );
+        await openTab(tester, 'Accounts');
+        await tester.tap(find.text('Savings'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Account options'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Archive account'));
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining(
+            'balance of RWF 25,000 will no longer be counted',
+          ),
+          findsOneWidget,
+        );
+      },
+    );
   });
 
   group('recording transactions', () {

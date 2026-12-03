@@ -140,9 +140,10 @@ class _Menu extends ConsumerWidget {
       context: context,
       builder: (context) => AlertDialog(
         title: Text('Archive ${account.name}?'),
-        content: const Text(
+        content: Text(
           'The account is hidden from your lists and can no longer receive entries. '
-          'Its history is kept.',
+          'Its history is kept.'
+          '${account.balance.amount == 0 ? '' : ' Its balance of ${account.balance.format()} will no longer be counted in your total.'}',
         ),
         actions: [
           TextButton(

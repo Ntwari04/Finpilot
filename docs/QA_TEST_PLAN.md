@@ -9,7 +9,7 @@ Status at 2026-12-03. "Automated" means it runs in `supabase test db`, `flutter 
 | Concurrency | same operation 12 ways in parallel, transfers, posting during reconciliation | `bash supabase/tests/concurrency.sh` (needs psql and `DATABASE_URL`) | pass |
 | Backup and restore | dump, restore to a scratch database, compare rows and balances, RLS intact | `bash scripts/backup-restore-drill.sh` | pass (local stack only) |
 | Load | many people posting and reading at once | `bash scripts/load-check.sh` | 10 clients: 0 failures, ~740 posts/s, reads ~126 tx/s (local, not a hosted-plan figure) |
-| App unit and widget | screens, flows, error mapping, read-only mode, offline queue | `flutter test` in `mobile/` | 524 pass |
+| App unit and widget | screens, flows, error mapping, read-only mode, offline queue | `flutter test` in `mobile/` | 525 pass |
 | App integration | the real repositories against the local database | `flutter test integration_test` with the local stack up | 140 pass |
 | Push sender logic | message shape, FCM error classification, service-account JWT | `node --test supabase/functions/send-push/fcm.test.ts` | 8 pass |
 | Static | analysis | `flutter analyze` | clean |
@@ -40,7 +40,11 @@ Verified on the device: a validation message disappears as soon as the field is 
 **Finding (fixed):** at 1.8 times text size the "This month" card on the overview ran off the right edge (label and amount side by side). Same pattern existed on the reports summary, plan summary, bill details and reconciliation. Fixed with one shared `LabelValueRow` that wraps both sides; a widget test covers a 2x text scale on a 360 pixel screen. Re-checked on the device: the overview card wraps cleanly; no overflow was logged while opening the other tabs. Not every screen was inspected by eye at large text.
 ### Fourth pass (2026-12-03)
 Verified on the device: removing a budget category (Food, RWF 30,000) takes it off the plan and the database allocation is gone. **CSV import through the real Android file picker**: a 4-row statement with a header was read with the right columns and date format; the in-file repeated reference was recognised, so "Import 3 transactions" posted three entries (database total RWF 63,500) and the account total moved from 130,200 to 166,700; re-choosing the same file said "This exact file was imported before (3 new, 1 already there)" and offered nothing to import. **Small screen** (600 by 1024 pixels at 240 dpi): overview, accounts, activity and plan tabs fit with no overflow logged.
-Not covered: TalkBack, the read-only message on a device (widget-tested only), a very small or very large real phone, a real network.
+### Fifth pass (2026-12-03)
+Verified on the device: **change category** on an entry (Taxi to Transport; the ledger stays append-only, so the choice is a row in `transaction_category_changes`, not an edit of the entry); **reverse** (asks for a reason of at least 3 characters, adds a reversal entry of +RWF 5,000, the original stays, balance 172,500 to 177,500); **archive an account** (MoMo wallet disappears from the lists and the total).
+**Finding (fixed):** archiving an overdrawn account silently dropped its -RWF 15,800 from "Total across accounts" and the confirmation did not say so. The dialog now adds "Its balance of X will no longer be counted in your total." when the balance is not zero; widget test added.
+The AI Manager found nothing to suggest for this person because the entries had no earlier categories to learn from; approving a suggestion was not exercised on the device (widget- and database-tested).
+Not covered: TalkBack, the read-only message on a device (widget-tested only), a real phone on a real network.
 
 ## Release-blocking checks (TDS section 15)
 | # | Check | Status | Evidence |
