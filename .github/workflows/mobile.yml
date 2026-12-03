@@ -38,11 +38,12 @@ jobs:
       - name: Tests
         run: flutter test
 
-      # Fail the build if a privileged key ever ends up in the app source.
+      # Fail the build if a privileged key ever ends up in the app source. app_config.dart is excluded because it
+      # contains the check that REFUSES such keys at start-up (it names them, it does not hold one).
       - name: No service-role or secret keys in the app
         working-directory: .
         run: |
-          if grep -rIE "service_role|sb_secret_" mobile/lib mobile/android/app/src mobile/pubspec.yaml; then
+          if grep -rIE --exclude=app_config.dart "service_role|sb_secret_" mobile/lib mobile/android/app/src mobile/pubspec.yaml; then
             echo "A privileged Supabase key reference was found in the app."; exit 1
           fi
 
