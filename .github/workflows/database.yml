@@ -3,9 +3,9 @@ name: database
 on:
   push:
     branches: [main]
-    paths: ["supabase/**", ".github/workflows/database.yml"]
+    paths: ["supabase/**", "scripts/**", ".github/workflows/database.yml"]
   pull_request:
-    paths: ["supabase/**", ".github/workflows/database.yml"]
+    paths: ["supabase/**", "scripts/**", ".github/workflows/database.yml"]
 
 permissions:
   contents: read
@@ -32,6 +32,15 @@ jobs:
         env:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: bash supabase/tests/concurrency.sh
+
+      - name: Backup and restore drill
+        run: bash scripts/backup-restore-drill.sh
+
+      - name: Load check (small, for regressions)
+        env:
+          CLIENTS: "10"
+          SECONDS_RUN: "8"
+        run: bash scripts/load-check.sh
 
       - name: Migrations are replayable (reset and re-test)
         run: |
