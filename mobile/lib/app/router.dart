@@ -27,6 +27,9 @@ import '../features/onboarding/presentation/onboarding_screen.dart';
 import '../features/onboarding/presentation/splash_screen.dart';
 import '../features/outbox/presentation/outbox_screen.dart';
 import '../features/profile/presentation/profile_providers.dart';
+import '../features/reports/domain/report.dart';
+import '../features/reports/presentation/report_entries_screen.dart';
+import '../features/reports/presentation/reports_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
 import '../features/transactions/presentation/add_transaction_screen.dart';
 import '../features/transactions/presentation/transfer_screen.dart';
@@ -129,6 +132,27 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: Routes.notificationSettings,
         builder: (_, _) => const NotificationSettingsScreen(),
+      ),
+      GoRoute(path: Routes.reports, builder: (_, _) => const ReportsScreen()),
+      GoRoute(
+        path: Routes.reportEntriesPath,
+        builder: (_, state) {
+          final q = state.uri.queryParameters;
+          final parts = (q['month'] ?? '').split('-');
+          final now = DateTime.now();
+          final month = parts.length == 2
+              ? DateTime(
+                  int.tryParse(parts[0]) ?? now.year,
+                  int.tryParse(parts[1]) ?? now.month,
+                )
+              : DateTime(now.year, now.month);
+          return ReportEntriesScreen(
+            month: month,
+            kind: ReportKind.fromName(q['kind']),
+            categoryId: q['category'],
+            title: q['name'] ?? 'Entries',
+          );
+        },
       ),
       GoRoute(path: Routes.debts, builder: (_, _) => const DebtsScreen()),
       // '/debts/new' must come before '/debts/:id' so "new" is not read as an id.

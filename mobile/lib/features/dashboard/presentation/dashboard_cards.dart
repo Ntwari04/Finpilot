@@ -109,6 +109,13 @@ class ThisMonthCard extends ConsumerWidget {
                     ),
                   ],
                 ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    onPressed: () => context.push(Routes.reports),
+                    child: const Text('See where it went'),
+                  ),
+                ),
                 if (s.exists && s.overAllocated) ...[
                   const SizedBox(height: 8),
                   Text(

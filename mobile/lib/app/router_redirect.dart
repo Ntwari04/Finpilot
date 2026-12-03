@@ -33,12 +33,29 @@ class Routes {
   static const debtNew = '/debts/new';
   static const debtPattern = '/debts/:id';
   static const debtEditPattern = '/debts/:id/edit';
+  static const reports = '/reports';
+  static const reportEntriesPath = '/reports/entries';
 
   static String accountDetail(String id) => '/accounts/$id';
   static String billEdit(String id) => '/bills/$id';
   static String goal(String id) => '/goals/$id';
   static String goalEdit(String id) => '/goals/$id/edit';
   static String debt(String id) => '/debts/$id';
+  static String reportEntries({
+    required DateTime month,
+    required String kind,
+    required String? categoryId,
+    required String name,
+  }) => Uri(
+    path: reportEntriesPath,
+    queryParameters: {
+      'month':
+          '${month.year.toString().padLeft(4, '0')}-${month.month.toString().padLeft(2, '0')}',
+      'kind': kind,
+      'category': ?categoryId,
+      'name': name,
+    },
+  ).toString();
   static String debtEdit(String id) => '/debts/$id/edit';
   static String importStatement(String id) => '/accounts/$id/import';
   static String imports(String id) => '/accounts/$id/imports';

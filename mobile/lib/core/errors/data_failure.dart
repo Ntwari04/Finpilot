@@ -92,6 +92,18 @@ const _known = <String, DataFailure>{
     'That budget mode is not available.',
   ),
   'INVALID_MONTH': DataFailure(DataFailureCode.validation, 'Choose a month.'),
+  'INVALID_KIND': DataFailure(
+    DataFailureCode.validation,
+    'Choose spending or income.',
+  ),
+  'INVALID_LIMIT': DataFailure(
+    DataFailureCode.validation,
+    'That page of entries is not available.',
+  ),
+  'INVALID_RANGE': DataFailure(
+    DataFailureCode.validation,
+    'Choose between 1 and 24 months.',
+  ),
   'INVALID_RECURRING_KIND': DataFailure(
     DataFailureCode.validation,
     'Choose whether this is a bill or income.',

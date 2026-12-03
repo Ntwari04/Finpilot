@@ -16,6 +16,7 @@ import 'package:finpilot/features/imports/presentation/import_providers.dart';
 import 'package:finpilot/features/outbox/domain/connectivity_monitor.dart';
 import 'package:finpilot/features/outbox/domain/outbox_store.dart';
 import 'package:finpilot/features/reconciliation/domain/reconciliation.dart';
+import 'package:finpilot/features/reports/domain/report.dart';
 import 'package:finpilot/features/transactions/domain/ledger.dart';
 import 'package:finpilot/features/transactions/domain/transactions_repository.dart';
 import 'package:finpilot/shared/money/money.dart';
@@ -2223,6 +2224,183 @@ class FakeNotificationsRepository implements NotificationsRepository {
   }
 }
 
+/// Builds reports from entries the test adds, with the same shape as the server's: lines grouped by category,
+/// largest first, shares rounded, the previous month alongside, and a drill-down whose entries add up to the line.
+class FakeReportsRepository implements ReportsRepository {
+  final List<_FakeEntry> _entries = [];
+  bool failMonth = false;
+  bool failTrend = false;
+  bool failEntries = false;
+  final List<DateTime> monthCalls = [];
+  final List<({DateTime month, ReportKind kind, String? categoryId})>
+  entryCalls = [];
+
+  static String _key(DateTime m) =>
+      '${m.year}-${m.month.toString().padLeft(2, '0')}';
+
+  /// [amount] is this entry's contribution to its line (negative for a refund or reversal of spending).
+  void add(
+    DateTime month, {
+    required ReportKind kind,
+    required int amount,
+    String? categoryId,
+    String? categoryName,
+    String description = 'Entry',
+    String type = 'expense',
+    String accountId = 'acc-1',
+    String accountName = 'Bank',
+    int day = 10,
+  }) {
+    _entries.add(
+      _FakeEntry(
+        id: 'e${_entries.length}',
+        month: DateTime(month.year, month.month),
+        kind: kind,
+        amount: amount,
+        categoryId: categoryId,
+        categoryName: categoryName,
+        description: description,
+        type: type,
+        accountId: accountId,
+        accountName: accountName,
+        day: day,
+      ),
+    );
+  }
+
+  Never _network() => throw const DataFailure(
+    DataFailureCode.network,
+    'Cannot reach FinPilot. Check your connection and try again.',
+  );
+
+  int _sum(DateTime m, ReportKind k) => _entries
+      .where((e) => _key(e.month) == _key(m) && e.kind == k)
+      .fold(0, (a, e) => a + e.amount);
+
+  List<ReportLine> _lines(DateTime m, ReportKind k) {
+    final total = _sum(m, k);
+    final groups = <String?, List<_FakeEntry>>{};
+    for (final e in _entries) {
+      if (_key(e.month) == _key(m) && e.kind == k) {
+        (groups[e.categoryId] ??= []).add(e);
+      }
+    }
+    final lines = [
+      for (final g in groups.entries)
+        ReportLine(
+          categoryId: g.key,
+          name: g.value.first.categoryName,
+          amount: Money(g.value.fold(0, (a, e) => a + e.amount)),
+          sharePercent: total > 0
+              ? (g.value.fold<int>(0, (a, e) => a + e.amount) * 100 / total)
+                    .round()
+              : 0,
+          entryCount: g.value.length,
+        ),
+    ]..sort((a, b) => b.amount.amount.compareTo(a.amount.amount));
+    return lines;
+  }
+
+  @override
+  Future<MonthReport> month(DateTime month) async {
+    monthCalls.add(month);
+    if (failMonth) _network();
+    final prev = DateTime(month.year, month.month - 1);
+    final income = _sum(month, ReportKind.income);
+    final spent = _sum(month, ReportKind.spending);
+    return MonthReport(
+      month: DateTime(month.year, month.month),
+      income: Money(income),
+      spent: Money(spent),
+      net: Money(income - spent),
+      previousIncome: Money(_sum(prev, ReportKind.income)),
+      previousSpent: Money(_sum(prev, ReportKind.spending)),
+      spending: _lines(month, ReportKind.spending),
+      incomeSources: _lines(month, ReportKind.income),
+    );
+  }
+
+  @override
+  Future<List<TrendPoint>> trend(int months) async {
+    if (failTrend) _network();
+    final now = DateTime.now();
+    return [
+      for (var i = months - 1; i >= 0; i--)
+        TrendPoint(
+          month: DateTime(now.year, now.month - i),
+          income: Money(
+            _sum(DateTime(now.year, now.month - i), ReportKind.income),
+          ),
+          spent: Money(
+            _sum(DateTime(now.year, now.month - i), ReportKind.spending),
+          ),
+        ),
+    ];
+  }
+
+  @override
+  Future<ReportEntries> entries({
+    required DateTime month,
+    required ReportKind kind,
+    required String? categoryId,
+  }) async {
+    entryCalls.add((month: month, kind: kind, categoryId: categoryId));
+    if (failEntries) _network();
+    final picked = [
+      for (final e in _entries)
+        if (_key(e.month) == _key(month) &&
+            e.kind == kind &&
+            e.categoryId == categoryId)
+          e,
+    ]..sort((a, b) => b.day.compareTo(a.day));
+    final shown = picked.take(reportEntryLimit).toList();
+    return ReportEntries(
+      total: Money(picked.fold(0, (a, e) => a + e.amount)),
+      entryCount: picked.length,
+      items: [
+        for (final e in shown)
+          ReportEntry(
+            id: e.id,
+            accountId: e.accountId,
+            accountName: e.accountName,
+            description: e.description,
+            transactionType: e.type,
+            date: DateTime(e.month.year, e.month.month, e.day),
+            amount: Money(e.amount),
+          ),
+      ],
+    );
+  }
+}
+
+class _FakeEntry {
+  _FakeEntry({
+    required this.id,
+    required this.month,
+    required this.kind,
+    required this.amount,
+    required this.categoryId,
+    required this.categoryName,
+    required this.description,
+    required this.type,
+    required this.accountId,
+    required this.accountName,
+    required this.day,
+  });
+
+  final String id;
+  final DateTime month;
+  final ReportKind kind;
+  final int amount;
+  final String? categoryId;
+  final String? categoryName;
+  final String description;
+  final String type;
+  final String accountId;
+  final String accountName;
+  final int day;
+}
+
 /// A ledger plus all repositories wired to it.
 class LedgerFixture {
   LedgerFixture() {
@@ -2246,6 +2424,7 @@ class LedgerFixture {
   late final FakeGoalsRepository goals;
   late final FakeDebtsRepository debts;
   final notifications = FakeNotificationsRepository();
+  final reports = FakeReportsRepository();
   final picker = FakeCsvFilePicker();
   final connectivity = FakeConnectivity();
   final outboxStore = InMemoryOutboxStore();

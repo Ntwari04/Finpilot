@@ -36,6 +36,8 @@ import 'package:finpilot/features/profile/data/supabase_profile_repository.dart'
 import 'package:finpilot/features/profile/domain/profile_repository.dart';
 import 'package:finpilot/features/reconciliation/data/supabase_reconciliation_repository.dart';
 import 'package:finpilot/features/reconciliation/domain/reconciliation.dart';
+import 'package:finpilot/features/reports/data/supabase_reports_repository.dart';
+import 'package:finpilot/features/reports/domain/report.dart';
 import 'package:finpilot/features/transactions/data/supabase_transactions_repository.dart';
 import 'package:finpilot/features/transactions/domain/ledger.dart';
 import 'package:finpilot/features/transactions/domain/transactions_repository.dart';
@@ -74,6 +76,7 @@ class _Session {
     goals = SupabaseGoalsRepository(client);
     debts = SupabaseDebtsRepository(client);
     notifications = SupabaseNotificationsRepository(client);
+    reports = SupabaseReportsRepository(client);
   }
 
   late final String email;
@@ -89,6 +92,7 @@ class _Session {
   late final SupabaseGoalsRepository goals;
   late final SupabaseDebtsRepository debts;
   late final SupabaseNotificationsRepository notifications;
+  late final SupabaseReportsRepository reports;
 
   Future<Account> account(String name) async =>
       (await accounts.list()).firstWhere((a) => a.name == name);
@@ -3525,6 +3529,261 @@ void main() {
       await expectLater(
         g.notifications.savePreferences(const NotificationPreferences()),
         throwsA(_failure(DataFailureCode.readOnly)),
+      );
+    });
+  });
+
+  group('reports against the real database', () {
+    final g = _Session('reports');
+    late Account bank;
+    late Category food;
+    late Category transport;
+    late Category salary;
+    final kigali = DateTime.now().toUtc().add(const Duration(hours: 2));
+    final month = DateTime(kigali.year, kigali.month);
+    final lastMonth = DateTime(kigali.year, kigali.month - 1);
+    final inLastMonth = DateTime.utc(kigali.year, kigali.month - 1, 12, 10);
+
+    Future<String> idOf(String note) async => (await g.tx.page(
+      accountId: bank.id,
+      limit: 50,
+    )).entries.firstWhere((e) => e.description == note).id;
+
+    test('an empty month is all zero, with no lines', () async {
+      await g.auth.signUp(
+        email: g.email,
+        password: _password,
+        fullName: 'Reports User',
+      );
+      await g.profile.completeOnboarding();
+      await g.accounts.create(
+        name: 'Bank',
+        type: AccountType.bank,
+        openingBalance: const Money(100000),
+      );
+      bank = await g.account('Bank');
+      final cats = await g.tx.categories();
+      food = cats.firstWhere((x) => x.kind == CategoryKind.expense);
+      transport = cats.lastWhere((x) => x.kind == CategoryKind.expense);
+      salary = cats.firstWhere((x) => x.kind == CategoryKind.income);
+
+      final r = await g.reports.month(month);
+      expect(r.income.amount, 0);
+      expect(r.spent.amount, 0);
+      expect(r.spending, isEmpty);
+      expect(r.incomeSources, isEmpty);
+      expect(r.isEmpty, isTrue);
+    });
+
+    test(
+      'income and spending are grouped by category, largest first',
+      () async {
+        await _post(
+          g,
+          bank,
+          200000,
+          TransactionType.income,
+          note: 'Pay',
+          categoryId: salary.id,
+        );
+        await _post(
+          g,
+          bank,
+          30000,
+          TransactionType.expense,
+          note: 'Market',
+          categoryId: food.id,
+        );
+        await _post(
+          g,
+          bank,
+          20000,
+          TransactionType.expense,
+          note: 'Shop',
+          categoryId: food.id,
+        );
+        await _post(
+          g,
+          bank,
+          15000,
+          TransactionType.expense,
+          note: 'Bus',
+          categoryId: transport.id,
+        );
+        await _post(g, bank, 5000, TransactionType.expense, note: 'Mystery');
+        await _post(g, bank, 4000, TransactionType.refund, note: 'Refund');
+        await g.tx.setCategory(
+          transactionId: await idOf('Refund'),
+          categoryId: food.id,
+        );
+
+        final r = await g.reports.month(month);
+        expect(r.income.amount, 200000);
+        expect(r.spent.amount, 66000);
+        expect(r.net.amount, 134000);
+        expect(r.spending.map((l) => l.amount.amount), [46000, 15000, 5000]);
+        expect(r.spending.first.categoryId, food.id);
+        expect(r.spending.first.entryCount, 3);
+        expect(r.spending.last.categoryId, isNull);
+        expect(r.spending.last.displayName, 'Uncategorised');
+        expect(r.incomeSources.single.categoryId, salary.id);
+      },
+    );
+
+    test('every line drills down to entries that add up to it', () async {
+      final r = await g.reports.month(month);
+      for (final line in r.spending) {
+        final e = await g.reports.entries(
+          month: month,
+          kind: ReportKind.spending,
+          categoryId: line.categoryId,
+        );
+        expect(e.total, line.amount, reason: line.displayName);
+        expect(e.entryCount, line.entryCount);
+        expect(
+          e.items.fold<int>(0, (a, i) => a + i.amount.amount),
+          line.amount.amount,
+        );
+      }
+      final foodEntries = await g.reports.entries(
+        month: month,
+        kind: ReportKind.spending,
+        categoryId: food.id,
+      );
+      expect(
+        foodEntries.items.map((i) => i.description),
+        containsAll(['Market', 'Shop', 'Refund']),
+      );
+      expect(
+        foodEntries.items
+            .firstWhere((i) => i.description == 'Refund')
+            .amount
+            .amount,
+        -4000,
+      );
+      expect(foodEntries.items.first.accountName, 'Bank');
+      expect(foodEntries.items.first.accountId, bank.id);
+    });
+
+    test('the report matches the budget screen', () async {
+      final r = await g.reports.month(month);
+      final s = await g.budgets.status(month);
+      expect(r.spent, s.totalSpent);
+      expect(r.income, s.receivedIncome);
+    });
+
+    test(
+      'a transfer between own accounts is neither income nor spending',
+      () async {
+        await g.accounts.create(
+          name: 'Cash',
+          type: AccountType.cash,
+          openingBalance: Money.zero,
+        );
+        final cash = await g.account('Cash');
+        await g.tx.transfer(
+          operationId: _uuid.v4(),
+          fromAccountId: bank.id,
+          toAccountId: cash.id,
+          amount: const Money(10000),
+          date: DateTime.now(),
+        );
+        final r = await g.reports.month(month);
+        expect(r.spent.amount, 66000);
+        expect(r.income.amount, 200000);
+      },
+    );
+
+    test('a reversal counts in the month of the entry it reverses', () async {
+      await _post(
+        g,
+        bank,
+        12000,
+        TransactionType.expense,
+        note: 'Old shop',
+        date: inLastMonth,
+        categoryId: food.id,
+      );
+      expect((await g.reports.month(lastMonth)).spent.amount, 12000);
+      expect((await g.reports.month(month)).previousSpent.amount, 12000);
+      await g.tx.reverse(
+        operationId: _uuid.v4(),
+        transactionId: await idOf('Old shop'),
+        reason: 'wrong',
+      );
+      expect((await g.reports.month(lastMonth)).spent.amount, 0);
+      expect((await g.reports.month(month)).spent.amount, 66000);
+      final e = await g.reports.entries(
+        month: lastMonth,
+        kind: ReportKind.spending,
+        categoryId: food.id,
+      );
+      expect(e.total.amount, 0);
+      expect(e.entryCount, 2);
+    });
+
+    test('recategorising moves the money between lines', () async {
+      await g.tx.setCategory(
+        transactionId: await idOf('Mystery'),
+        categoryId: transport.id,
+      );
+      final r = await g.reports.month(month);
+      expect(r.spending.map((l) => l.categoryId), [food.id, transport.id]);
+      expect(r.spending.last.amount.amount, 20000);
+      expect(r.spent.amount, 66000);
+    });
+
+    test('the trend has one point per month, oldest first', () async {
+      final t = await g.reports.trend(3);
+      expect(t, hasLength(3));
+      expect(t.last.month, month);
+      expect(t.first.month, DateTime(kigali.year, kigali.month - 2));
+      expect(t.last.spent.amount, 66000);
+      expect(t.last.income.amount, 200000);
+      expect(t.first.spent.amount, 0);
+    });
+
+    test('bad requests are refused', () async {
+      await expectLater(
+        g.reports.trend(0),
+        throwsA(_failure(DataFailureCode.validation)),
+      );
+      await expectLater(
+        g.reports.trend(25),
+        throwsA(_failure(DataFailureCode.validation)),
+      );
+    });
+
+    test('another user sees none of it', () async {
+      final o = _Session('reports-other');
+      await o.auth.signUp(
+        email: o.email,
+        password: _password,
+        fullName: 'Other User',
+      );
+      await o.profile.completeOnboarding();
+      final r = await o.reports.month(month);
+      expect(r.isEmpty, isTrue);
+      final e = await o.reports.entries(
+        month: month,
+        kind: ReportKind.spending,
+        categoryId: food.id,
+      );
+      expect(e.total.amount, 0);
+      expect(e.items, isEmpty);
+    });
+
+    test('reports keep working while account deletion is pending', () async {
+      await g.profile.requestDeletion();
+      final r = await g.reports.month(month);
+      expect(r.spent.amount, 66000);
+      expect(
+        (await g.reports.entries(
+          month: month,
+          kind: ReportKind.spending,
+          categoryId: food.id,
+        )).total.amount,
+        46000,
       );
     });
   });

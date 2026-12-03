@@ -10,6 +10,7 @@ import 'package:finpilot/features/imports/presentation/import_providers.dart';
 import 'package:finpilot/features/outbox/presentation/outbox_providers.dart';
 import 'package:finpilot/features/profile/presentation/profile_providers.dart';
 import 'package:finpilot/features/reconciliation/presentation/reconciliation_providers.dart';
+import 'package:finpilot/features/reports/presentation/reports_providers.dart';
 import 'package:finpilot/features/transactions/presentation/transactions_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -45,6 +46,7 @@ Future<void> pumpApp(
         recurringRepositoryProvider.overrideWithValue(fixture.recurring),
         goalsRepositoryProvider.overrideWithValue(fixture.goals),
         debtsRepositoryProvider.overrideWithValue(fixture.debts),
+        reportsRepositoryProvider.overrideWithValue(fixture.reports),
         notificationsRepositoryProvider.overrideWithValue(
           fixture.notifications,
         ),

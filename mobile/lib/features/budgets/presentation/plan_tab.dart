@@ -125,6 +125,8 @@ class _PlanBody extends ConsumerWidget {
         const _GoalsCard(),
         const SizedBox(height: 8),
         const _DebtsCard(),
+        const SizedBox(height: 8),
+        const _ReportsCard(),
         const SizedBox(height: 16),
         Semantics(
           header: true,
@@ -240,6 +242,25 @@ class _GoalsCard extends ConsumerWidget {
 }
 
 /// A link to the debts, with what is still owed. A debt payment is an ordinary expense.
+class _ReportsCard extends StatelessWidget {
+  const _ReportsCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: ListTile(
+        leading: const Icon(Icons.bar_chart_outlined),
+        title: const Text('Reports'),
+        subtitle: const Text(
+          'See where your money went, month by month, and the entries behind each total.',
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => context.push(Routes.reports),
+      ),
+    );
+  }
+}
+
 class _DebtsCard extends ConsumerWidget {
   const _DebtsCard();
 
