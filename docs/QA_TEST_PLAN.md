@@ -49,7 +49,10 @@ Verified on the device: the **read-only message** (with deletion pending, Add ac
 ### Seventh pass (2026-12-03)
 Verified on the device with a new person (Bob): account and three "Taxi" expenses (two put in Transport, one left without a category). **AI Manager** suggested Transport for the third with "Fairly sure (67%)", the reason "You put all 2 earlier entries described as "Taxi" in Transport." and "Based on 2 earlier entries"; before approval the database had no category change for the entry, and after "Put in Transport" it had exactly one. Buttons offered: Put in Transport, Choose another, Dismiss.
 **Accessibility sweep (not TalkBack itself):** on the overview, accounts, activity, plan, settings and reminders screens every tappable element has a label. Text fields could not be judged from the uiautomator dump, which does not show field labels; the code gives each a `labelText`. TalkBack is installed on the emulator but was not driven.
-Not covered: TalkBack spoken output, signing back in as the first person after the second, a real phone on a real network.
+### Eighth pass (2026-12-04)
+Verified on the device as Bob: a bill due today (Internet, RWF 25,000) appears in "Coming up" on the overview and, after a pull-to-refresh on the Reminders screen (and again after a cold start), as one reminder "Internet is due today", with a "1" badge on the bell; reopening the app did not duplicate it (one row in the database); "Mark all as read" sets it read in the database and the badge goes away; the reminder settings screen lists bills, debt payments, goal dates, lead days and quiet hours and says push is not set up; sign out and sign in again restores the same data, and the read state persists.
+Observation: a reminder for a bill added a moment ago only appears after a refresh or the next app start, not the instant the Reminders screen is opened. Not a defect by the design in RUNBOOK (reminders are created when the app opens or refreshes), but worth knowing when people expect it immediately.
+Not covered: TalkBack spoken output, signing back in as the first person, changing reminder settings and seeing them take effect, a real phone on a real network.
 
 ## Release-blocking checks (TDS section 15)
 | # | Check | Status | Evidence |
