@@ -13,7 +13,12 @@ Status at 2026-12-03. "Automated" means it runs in `supabase test db`, `flutter 
 | App integration | the real repositories against the local database | `flutter test integration_test` with the local stack up | 140 pass |
 | Push sender logic | message shape, FCM error classification, service-account JWT | `node --test supabase/functions/send-push/fcm.test.ts` | 8 pass |
 | Static | analysis | `flutter analyze` | clean |
-| Device | real Android phone or emulator, real network | manual | **Not done** |
+| Device | Android emulator (Pixel 6, Android 13) against the local stack, driven by hand through adb | manual, 2026-12-03 | pass with 1 finding, see below; **real phone not done** |
+
+## Emulator walk-through (2026-12-03)
+Debug APK built, installed on a Pixel 6 emulator, pointed at the local Supabase. Passed: cold start with an expired stored session (falls back to sign-in, no crash); create account; onboarding; first account with RWF 250,000; expense RWF 30,000 (balance 220,000, database row matches); **offline** (airplane mode): entry saved to the queue and the banner says balances do not include it; back online it was sent exactly once (balance 215,000, one row, idempotency key set); Reports shows RWF 35,000 spent and the drill-down lists both entries; AI Manager and Weekly review open and state their limits; Reminder settings honestly says push is not set up; wrong password gives "Email or password is incorrect."; correct sign-in restores the data; force-stop and relaunch stays signed in.
+**Finding:** with no connection the overview cards spin for 40 seconds or more instead of failing quickly with a retry (requests hang rather than error), and they kept spinning for about 30 seconds after the connection returned. Needs a request timeout (reads, about 15 s) so the existing error and retry states appear.
+Not covered by this walk-through: transfers, reconciliation, CSV import on a device (file picker), bills, goals, debts, budgets, account deletion, small screens, large text, TalkBack, dark mode.
 
 ## Release-blocking checks (TDS section 15)
 | # | Check | Status | Evidence |
