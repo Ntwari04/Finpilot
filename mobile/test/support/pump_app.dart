@@ -10,6 +10,7 @@ import 'package:finpilot/features/notifications/presentation/notifications_provi
 import 'package:finpilot/features/imports/presentation/import_providers.dart';
 import 'package:finpilot/features/outbox/presentation/outbox_providers.dart';
 import 'package:finpilot/features/profile/presentation/profile_providers.dart';
+import 'package:finpilot/features/push/presentation/push_providers.dart';
 import 'package:finpilot/features/reconciliation/presentation/reconciliation_providers.dart';
 import 'package:finpilot/features/reports/presentation/reports_providers.dart';
 import 'package:finpilot/features/transactions/presentation/transactions_providers.dart';
@@ -52,6 +53,9 @@ Future<void> pumpApp(
         notificationsRepositoryProvider.overrideWithValue(
           fixture.notifications,
         ),
+        pushServiceProvider.overrideWithValue(fixture.pushService),
+        pushRepositoryProvider.overrideWithValue(fixture.pushRepository),
+        pushChoiceStoreProvider.overrideWithValue(fixture.pushStore),
         csvFilePickerProvider.overrideWithValue(fixture.picker),
         outboxStoreProvider.overrideWithValue(fixture.outboxStore),
         connectivityMonitorProvider.overrideWithValue(fixture.connectivity),

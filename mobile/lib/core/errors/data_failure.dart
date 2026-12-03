@@ -188,6 +188,14 @@ const _known = <String, DataFailure>{
     DataFailureCode.validation,
     'Quiet hours must start and end at different times.',
   ),
+  'INVALID_TOKEN': DataFailure(
+    DataFailureCode.validation,
+    'This phone could not be set up for push messages.',
+  ),
+  'INVALID_PLATFORM': DataFailure(
+    DataFailureCode.validation,
+    'This phone could not be set up for push messages.',
+  ),
   'NOTIFICATION_NOT_FOUND': DataFailure(
     DataFailureCode.notFound,
     'That reminder could not be found.',

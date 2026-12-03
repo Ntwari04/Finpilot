@@ -5,6 +5,7 @@ import '../../../core/errors/data_failure.dart';
 import '../../auth/presentation/auth_scaffold.dart';
 import '../../profile/presentation/profile_providers.dart';
 import '../domain/app_notification.dart';
+import '../../push/presentation/push_providers.dart';
 import 'notifications_providers.dart';
 
 /// Which reminders to create, how many days ahead, and quiet hours.
@@ -103,6 +104,8 @@ class _SettingsState extends ConsumerState<_Settings> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        const _PushSection(),
+        const Divider(height: 32),
         SwitchListTile(
           title: const Text('Bills'),
           subtitle: const Text('Bills coming up, and bills that are overdue'),
@@ -189,6 +192,50 @@ class _SettingsState extends ConsumerState<_Settings> {
               : _save,
           child: const Text('Save settings'),
         ),
+      ],
+    );
+  }
+}
+
+/// Push messages on this phone. Honest about the cases where they cannot work.
+class _PushSection extends ConsumerWidget {
+  const _PushSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final push = ref.watch(pushControllerProvider);
+    final readOnly = ref.watch(readOnlyProvider);
+    final controller = ref.read(pushControllerProvider.notifier);
+
+    if (!push.isAvailable) {
+      return const ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: Icon(Icons.notifications_off_outlined),
+        title: Text('Push messages are not set up yet'),
+        subtitle: Text(
+          'Reminders appear in the app when you open it. They are not sent to your phone yet.',
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Push messages on this phone'),
+          subtitle: const Text(
+            'A message says that a reminder is waiting. It never shows amounts or names; open the app to see them.',
+          ),
+          value: push.enabled,
+          onChanged: (push.busy || readOnly)
+              ? null
+              : (on) => on ? controller.enable() : controller.disable(),
+        ),
+        if (push.permissionDenied)
+          const FormErrorText(
+            'Messages are blocked for FinPilot. Allow notifications in the phone settings, then try again.',
+          ),
+        if (push.error != null) FormErrorText(push.error!),
       ],
     );
   }

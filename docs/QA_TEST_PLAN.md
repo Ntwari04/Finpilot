@@ -5,12 +5,13 @@ Status at 2026-12-03. "Automated" means it runs in `supabase test db`, `flutter 
 ## Layers
 | Layer | What | How to run | Last result |
 |---|---|---|---|
-| Database (pgTAP) | rules, refusals, isolation, privileges, every function | `npx supabase test db` | 16 files, 1328 tests pass |
+| Database (pgTAP) | rules, refusals, isolation, privileges, every function | `npx supabase test db` | 17 files, 1378 tests pass |
 | Concurrency | same operation 12 ways in parallel, transfers, posting during reconciliation | `bash supabase/tests/concurrency.sh` (needs psql and `DATABASE_URL`) | pass |
 | Backup and restore | dump, restore to a scratch database, compare rows and balances, RLS intact | `bash scripts/backup-restore-drill.sh` | pass (local stack only) |
 | Load | many people posting and reading at once | `bash scripts/load-check.sh` | 10 clients: 0 failures, ~740 posts/s, reads ~126 tx/s (local, not a hosted-plan figure) |
-| App unit and widget | screens, flows, error mapping, read-only mode, offline queue | `flutter test` in `mobile/` | 501 pass |
-| App integration | the real repositories against the local database | `flutter test integration_test` with the local stack up | 137 pass |
+| App unit and widget | screens, flows, error mapping, read-only mode, offline queue | `flutter test` in `mobile/` | 515 pass |
+| App integration | the real repositories against the local database | `flutter test integration_test` with the local stack up | 140 pass |
+| Push sender logic | message shape, FCM error classification, service-account JWT | `node --test supabase/functions/send-push/fcm.test.ts` | 8 pass |
 | Static | analysis | `flutter analyze` | clean |
 | Device | real Android phone or emulator, real network | manual | **Not done** |
 
@@ -40,6 +41,6 @@ Accounts and ledger, transfers and reversals, reconciliation (preview, confirm, 
 3. **Load on the hosted plan**: the local figures only catch regressions.
 4. **Usability testing with real people** in Rwanda (language, Kinyarwanda/French, mobile-money terminology, low-literacy flows). The app is English only today.
 5. **Accessibility audit** beyond widget semantics.
-6. **Push notification delivery**, **model layer**, **SMS detection**, **provider integrations**: not built; each needs its own acceptance gate listed in `ACTION_PLAN.md`.
+6. **Push delivery to a real phone** (database, sender logic and app switch are tested; Firebase and the hosted scheduler are not set up, see `PUSH.md`), **model layer**, **SMS detection**, **provider integrations**: not built; each needs its own acceptance gate listed in `ACTION_PLAN.md`.
 7. **External security review** (`SECURITY.md`).
 8. **Store readiness**: listing, privacy policy and data safety form, content rating, signing keys, release track, support contact.

@@ -42,6 +42,12 @@ The drill proves the dump and restore path on the local stack. It does not prove
 - Reminders are created when the app opens or refreshes (`generate_my_notifications`); there is no push yet. If people say reminders are missing, check the person's preferences and quiet hours first.
 - The 30-day deletion purge needs `pg_cron` (`DATABASE.md`). If it is not scheduled, deleted accounts stay in the database beyond 30 days: check `select * from cron.job;` and run `select public.purge_deleted_accounts();` as the service role.
 
+### Push messages not arriving or arriving wrongly
+- First check the reminder exists in the inbox: push is only a copy. If it does not, the problem is reminder generation, not push.
+- `select status, count(*) from push_deliveries group by 1;` many `failed` or `claimed` means the sender or FCM is failing; `last_error` says which FCM status (never contains tokens). Check the function logs and that `FCM_SERVICE_ACCOUNT` is valid.
+- A reminder reaching the wrong person is Sev 1: disable the sender (unschedule it or revoke execute on `claim_push_deliveries` from `service_role`), then follow the isolation playbook.
+- To stop all pushes immediately: `update device_tokens set disabled_at = now();`
+
 ### Auth problems (cannot sign in, codes not arriving)
 Check Supabase Auth logs and the email/SMS provider status first; do not weaken rate limits to "fix" it. Tell people the data is safe; the ledger is unaffected by auth outages.
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../features/push/presentation/push_providers.dart';
 import 'router.dart';
 import 'theme.dart';
 
@@ -9,6 +10,7 @@ class FinPilotApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(pushSyncProvider);
     return MaterialApp.router(
       title: 'FinPilot',
       theme: AppTheme.light(),

@@ -61,6 +61,7 @@ lib/
     goals/       savings goals: targets, money set aside, history, archive
     debts/       debts: balances, payments split into principal, interest and fees, archive
     notifications/ reminders inbox and settings
+    push/       push switch, device registration (real Firebase client not added yet, see docs/PUSH.md)
     imports/     CSV parsing and column mapping (pure, tested), import flow, import history
     outbox/      offline queue: item model, engine (retry/backoff/classification), encrypted store, screens
     settings/    sign out, delete account, pending-deletion banner

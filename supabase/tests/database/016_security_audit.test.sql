@@ -43,9 +43,9 @@ select is(
     'get_month_report','get_month_schedule','get_monthly_trend','get_notification_preferences','get_notifications',
     'get_recurring_overview','get_report_transactions','get_savings_goals','get_weekly_review','import_csv_batch',
     'mark_all_notifications_read','mark_notification_read','post_transaction','preview_reconciliation','reconcile_account',
-    'record_debt_payment','record_recurring_payment','request_account_deletion','reverse_transaction','reverse_transfer',
+    'record_debt_payment','record_recurring_payment','register_device_token','request_account_deletion','reverse_transaction','reverse_transfer',
     'set_budget_allocation','set_budget_mode','set_debt_archived','set_goal_archived','set_notification_preferences',
-    'set_occurrence_skipped','set_recurring_status','set_transaction_category','suggest_categories','update_debt',
+    'set_occurrence_skipped','set_recurring_status','set_transaction_category','suggest_categories','unregister_device_token','update_debt',
     'update_recurring_item','update_savings_goal'
   ]::text[],
   'exactly the intended functions are callable by signed-in users');
@@ -114,6 +114,7 @@ select public.create_savings_goal('Phone', 300000);
 select public.add_goal_contribution('70000000-0000-0000-0000-000000000001',(select id from public.savings_goals limit 1),'contribution',1000,current_date);
 select public.create_debt('Loan','Bank',500000,50000,5);
 select public.record_debt_payment('80000000-0000-0000-0000-000000000001',(select id from public.debts limit 1),'a1000000-0000-0000-0000-000000000001',10000,0,0,current_date);
+select public.register_device_token('token-isolation-aaaaaaaaaaaa', 'android');
 select public.request_account_deletion();
 
 -- Count each table as person A, then as person B (via the catalog, so a new table is covered automatically).
@@ -143,10 +144,10 @@ begin
   end loop;
 end $$;
 
-select is((select count(*) from seen), 23::bigint, 'every table was examined');
+select is((select count(*) from seen), 25::bigint, 'every table was examined');
 select is((select array_agg(tbl order by tbl) from seen where coalesce(as_a, 0) = 0), null::text[], 'person A has rows in every table (so the test proves something)');
 select is((select array_agg(tbl order by tbl) from seen where as_b > 0 and tbl <> 'profiles'), null::text[], 'person B sees none of A''s rows in any table');
-select is((select array_agg(tbl order by tbl) from seen where as_a = -1), array['account_deletion_log','operation_log']::text[], 'only the deletion log and operation log are closed to clients entirely (service only)');
+select is((select array_agg(tbl order by tbl) from seen where as_a = -1), array['account_deletion_log','device_tokens','operation_log','push_deliveries']::text[], 'only these are closed to clients entirely (service only; tokens are reached through functions)');
 select is((select as_b from seen where tbl = 'profiles'), 1::bigint, 'person B sees only their own profile');
 
 select * from finish();

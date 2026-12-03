@@ -33,6 +33,13 @@ jobs:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: bash supabase/tests/concurrency.sh
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Push sender logic
+        run: node --test supabase/functions/send-push/fcm.test.ts
+
       - name: Backup and restore drill
         run: bash scripts/backup-restore-drill.sh
 

@@ -8,6 +8,7 @@ import '../../auth/presentation/auth_providers.dart';
 import '../../profile/domain/profile_repository.dart';
 import '../../profile/presentation/profile_providers.dart';
 import '../../outbox/presentation/outbox_providers.dart';
+import '../../push/presentation/push_providers.dart';
 import 'deletion_banner.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -63,7 +64,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
     setState(() => _busy = true);
     try {
-      await ref.read(authRepositoryProvider).signOut();
+      // This phone must stop receiving the signed-out person's reminders (needs the session, so before sign-out).
+      // Read both first: once the session ends the router leaves this screen and `ref` can no longer be used.
+      final auth = ref.read(authRepositoryProvider);
+      final push = ref.read(pushControllerProvider.notifier);
+      await push.releaseForSignOut();
+      await auth.signOut();
       // The router returns to the sign-in screen once the session ends.
     } on AuthFailure catch (e) {
       _toast(e.message);

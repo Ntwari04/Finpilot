@@ -16,6 +16,7 @@ import 'package:finpilot/features/imports/domain/csv_import.dart';
 import 'package:finpilot/features/imports/domain/import_models.dart';
 import 'package:finpilot/features/imports/presentation/import_providers.dart';
 import 'package:finpilot/features/outbox/domain/connectivity_monitor.dart';
+import 'package:finpilot/features/push/domain/push.dart';
 import 'package:finpilot/features/outbox/domain/outbox_store.dart';
 import 'package:finpilot/features/reconciliation/domain/reconciliation.dart';
 import 'package:finpilot/features/reports/domain/report.dart';
@@ -2642,6 +2643,66 @@ class _FakeSuggestion {
 }
 
 /// A ledger plus all repositories wired to it.
+class FakePushService implements PushService {
+  bool available = false;
+  PushPermission permission = PushPermission.granted;
+  String? token = 'device-token-aaaaaaaaaaaaaaaaaaaa';
+  bool forgotten = false;
+  int permissionRequests = 0;
+  final refreshes = StreamController<String>.broadcast();
+
+  @override
+  bool get isAvailable => available;
+
+  @override
+  Future<PushPermission> requestPermission() async {
+    permissionRequests++;
+    return permission;
+  }
+
+  @override
+  Future<String?> currentToken() async => token;
+
+  @override
+  Stream<String> get tokenRefreshes => refreshes.stream;
+
+  @override
+  Future<void> forgetToken() async => forgotten = true;
+}
+
+class FakePushRepository implements PushRepository {
+  final List<String> registered = [];
+  final List<String> unregistered = [];
+  bool failRegister = false;
+  bool failUnregister = false;
+
+  @override
+  Future<void> register(String token) async {
+    if (failRegister) {
+      throw const DataFailure(DataFailureCode.network, 'Cannot reach FinPilot.');
+    }
+    registered.add(token);
+  }
+
+  @override
+  Future<void> unregister(String token) async {
+    if (failUnregister) {
+      throw const DataFailure(DataFailureCode.network, 'Cannot reach FinPilot.');
+    }
+    unregistered.add(token);
+  }
+}
+
+class FakePushChoiceStore implements PushChoiceStore {
+  bool value = false;
+
+  @override
+  Future<bool> read() async => value;
+
+  @override
+  Future<void> write(bool enabled) async => value = enabled;
+}
+
 class LedgerFixture {
   LedgerFixture() {
     accounts = FakeAccountsRepository(ledger);
@@ -2666,6 +2727,9 @@ class LedgerFixture {
   late final FakeDebtsRepository debts;
   late final FakeAiRepository ai;
   final notifications = FakeNotificationsRepository();
+  final pushService = FakePushService();
+  final pushRepository = FakePushRepository();
+  final pushStore = FakePushChoiceStore();
   final reports = FakeReportsRepository();
   final picker = FakeCsvFilePicker();
   final connectivity = FakeConnectivity();

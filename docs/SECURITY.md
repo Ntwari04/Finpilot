@@ -20,6 +20,7 @@ Status at 2026-12-03: designed and tested locally. **No external security review
 | Pending data | Anything not confirmed (pending SMS, AI suggestions) cannot change balances; suggestions apply only through the approval function, one decision per suggestion | pgTAP |
 | Deletion | A person can ask for deletion; for 30 days the plan is read-only and they can cancel; after that the purge removes everything they own, leaving only a one-way hash and timestamps | migration 008 |
 | Audit | Sensitive actions write `audit_logs` (actor type user/system/admin); users can read their own, never change them | pgTAP |
+| Push | Device tokens and deliveries are unreadable by clients; only the app's own register/unregister functions and a service-role sender touch them; lock-screen text is generic; a phone changing hands drops the previous person's unsent reminders. FCM key lives only in Supabase secrets; the sender endpoint needs a shared secret. See `PUSH.md` | pgTAP `017_push_delivery`, audit |
 | Storage | The app uses no file storage. Storage tables have RLS and no policy, so no bucket is reachable. **Any future bucket needs policies and a test before use.** | tested |
 | Secrets | No secret is in the repo or the app. Only the Supabase URL and anon key ship in the app (the anon key is public by design; protection is RLS). The service-role key and any OpenAI key stay server-side | by design, see below |
 
@@ -43,8 +44,9 @@ Status at 2026-12-03: designed and tested locally. **No external security review
 3. **`pg_cron` for the purge** (`DATABASE.md`, account deletion) and, later, for scheduled notifications. Until scheduled, deleted accounts are not purged after 30 days.
 4. **Backup retention window** for purged data and any legal record-keeping requirement: a privacy-owner decision for the notice.
 5. **Mobile:** session storage uses the Supabase SDK defaults; no certificate pinning, no root detection, no screenshot blocking. Decide whether these are needed for a finance app at launch.
-6. **AI model layer** (not built). When it is, the key lives only in an Edge Function, only minimised findings are sent, and output is validated against the findings. Never send raw descriptions or identities.
-7. **SMS detection and provider integrations** (optional tracks): each needs its own review before any of it ships; SMS detection is pending-only by design.
+6. **Push:** the sender's shared secret and the Firebase service-account key must be created, stored only as Supabase secrets and rotated if exposed; `send-push` is deployed with JWT verification off, so its secret is its only protection.
+7. **AI model layer** (not built). When it is, the key lives only in an Edge Function, only minimised findings are sent, and output is validated against the findings. Never send raw descriptions or identities.
+8. **SMS detection and provider integrations** (optional tracks): each needs its own review before any of it ships; SMS detection is pending-only by design.
 
 ## Reporting and incidents
 See `RUNBOOK.md` for what to do when something goes wrong.

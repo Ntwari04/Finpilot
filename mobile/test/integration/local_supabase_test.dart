@@ -36,6 +36,7 @@ import 'package:finpilot/features/outbox/domain/outbox_engine.dart';
 import 'package:finpilot/features/outbox/domain/outbox_item.dart';
 import 'package:finpilot/features/outbox/domain/outbox_store.dart';
 import 'package:finpilot/features/profile/data/supabase_profile_repository.dart';
+import 'package:finpilot/features/push/data/supabase_push_repository.dart';
 import 'package:finpilot/features/profile/domain/profile_repository.dart';
 import 'package:finpilot/features/reconciliation/data/supabase_reconciliation_repository.dart';
 import 'package:finpilot/features/reconciliation/domain/reconciliation.dart';
@@ -81,6 +82,7 @@ class _Session {
     notifications = SupabaseNotificationsRepository(client);
     reports = SupabaseReportsRepository(client);
     ai = SupabaseAiRepository(client);
+    push = SupabasePushRepository(client);
   }
 
   late final String email;
@@ -98,6 +100,7 @@ class _Session {
   late final SupabaseNotificationsRepository notifications;
   late final SupabaseReportsRepository reports;
   late final SupabaseAiRepository ai;
+  late final SupabasePushRepository push;
 
   Future<Account> account(String name) async =>
       (await accounts.list()).firstWhere((a) => a.name == name);
@@ -3790,6 +3793,55 @@ void main() {
         )).total.amount,
         46000,
       );
+    });
+  });
+
+  group('push tokens against the real database', () {
+    final a = _Session('push-a');
+    final b = _Session('push-b');
+    const token = 'integration-token-aaaaaaaaaaaaaaaaaaaa';
+
+    test('a phone registers, repeats are harmless, bad tokens are refused', () async {
+      await a.auth.signUp(
+        email: a.email,
+        password: _password,
+        fullName: 'Push A',
+      );
+      await a.push.register(token);
+      await a.push.register(token);
+      await expectLater(a.push.register('short'), throwsA(_failure(DataFailureCode.validation)));
+    });
+
+    test('tokens cannot be read or written directly', () async {
+      await expectLater(
+        a.client.from('device_tokens').select(),
+        throwsA(isA<PostgrestException>()),
+      );
+      await expectLater(
+        a.client.from('push_deliveries').select(),
+        throwsA(isA<PostgrestException>()),
+      );
+      await expectLater(
+        a.client.from('device_tokens').insert({
+          'user_id': a.client.auth.currentUser!.id,
+          'token': 'integration-token-direct-bbbbbbbbbbbb',
+          'platform': 'android',
+        }),
+        throwsA(isA<PostgrestException>()),
+      );
+    });
+
+    test('a phone can move to another person and be removed', () async {
+      await b.auth.signUp(
+        email: b.email,
+        password: _password,
+        fullName: 'Push B',
+      );
+      await b.push.register(token);
+      await b.push.unregister(token);
+      // Removing something that is not there is fine.
+      await b.push.unregister(token);
+      await a.push.unregister(token);
     });
   });
 

@@ -29,6 +29,8 @@ import 'features/budgets/presentation/budget_providers.dart';
 import 'features/imports/data/supabase_import_repository.dart';
 import 'features/imports/presentation/import_providers.dart';
 import 'features/profile/data/supabase_profile_repository.dart';
+import 'features/push/data/supabase_push_repository.dart';
+import 'features/push/presentation/push_providers.dart';
 import 'features/reconciliation/data/supabase_reconciliation_repository.dart';
 import 'features/reconciliation/presentation/reconciliation_providers.dart';
 import 'features/outbox/data/device_services.dart';
@@ -99,6 +101,9 @@ Future<void> main() async {
         recurringRepositoryProvider.overrideWithValue(
           SupabaseRecurringRepository(client),
         ),
+        pushRepositoryProvider.overrideWithValue(SupabasePushRepository(client)),
+        pushChoiceStoreProvider.overrideWithValue(SecurePushChoiceStore()),
+        // pushServiceProvider is overridden here with the Firebase implementation once a Firebase project exists (docs/PUSH.md).
         outboxStoreProvider.overrideWithValue(outboxStore),
         connectivityMonitorProvider.overrideWithValue(
           ConnectivityPlusMonitor(),
