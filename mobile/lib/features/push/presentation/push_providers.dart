@@ -112,8 +112,9 @@ class PushController extends Notifier<PushState> {
     state = state.copyWith(busy: true, clearError: true);
     try {
       final token = await _service.currentToken();
-      if (token != null)
+      if (token != null) {
         await ref.read(pushRepositoryProvider).unregister(token);
+      }
       await _service.forgetToken();
       await ref.read(pushChoiceStoreProvider).write(false);
       unawaited(_refreshes?.cancel());
@@ -144,8 +145,9 @@ class PushController extends Notifier<PushState> {
     if (!state.isAvailable) return;
     try {
       final token = await _service.currentToken();
-      if (token != null)
+      if (token != null) {
         await ref.read(pushRepositoryProvider).unregister(token);
+      }
     } catch (_) {
       // The phone is dropped from the old person at the next registration of this token anyway.
     }
