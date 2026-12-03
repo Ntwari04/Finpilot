@@ -6,6 +6,7 @@ import 'package:finpilot/core/errors/data_failure.dart';
 import 'package:finpilot/features/accounts/domain/account.dart';
 import 'package:finpilot/features/accounts/domain/accounts_repository.dart';
 import 'package:finpilot/features/bills/domain/recurring.dart';
+import 'package:finpilot/features/goals/domain/savings_goal.dart';
 import 'package:finpilot/features/budgets/domain/budget.dart';
 import 'package:finpilot/features/imports/domain/csv_import.dart';
 import 'package:finpilot/features/imports/domain/import_models.dart';
@@ -1576,6 +1577,238 @@ class FakeConnectivity implements ConnectivityMonitor {
   }
 }
 
+/// Mirrors the server's goal rules closely enough to test the screens: progress is computed from the history,
+/// a withdrawal cannot exceed what is saved, a replay with the same operation id counts once, an archived goal
+/// takes no changes. Tests seed goals and the transfers a contribution could be based on.
+class FakeGoalsRepository implements GoalsRepository {
+  FakeGoalsRepository(this.ledger)
+    : today = DateTime(
+        DateTime.now().year,
+        DateTime.now().month,
+        DateTime.now().day,
+      );
+
+  final FakeLedger ledger;
+  final DateTime today;
+
+  final List<_FakeGoal> _goals = [];
+  final Map<String, List<GoalContribution>> _history = {};
+  final Set<String> _ops = {};
+  final List<LinkableTransfer> linkable = [];
+  int _seq = 0;
+
+  bool failOverview = false;
+  bool failNextContribution = false;
+  final List<String> createCalls = [];
+  final List<String> updateCalls = [];
+  final List<({String id, bool archived})> archiveCalls = [];
+  final List<
+    ({
+      String operationId,
+      String goalId,
+      ContributionKind kind,
+      int amount,
+      String? transactionId,
+    })
+  >
+  contributionCalls = [];
+
+  String seed({
+    required String name,
+    required int target,
+    DateTime? targetDate,
+    int saved = 0,
+    bool archived = false,
+    String? accountId,
+  }) {
+    final id = 'goal-${++_seq}';
+    _goals.add(
+      _FakeGoal(id, name, target, targetDate, accountId)..archived = archived,
+    );
+    _history[id] = [];
+    if (saved > 0) {
+      _history[id]!.add(
+        GoalContribution(
+          id: 'c-${++_seq}',
+          kind: ContributionKind.contribution,
+          amount: Money(saved),
+          date: today,
+          counts: true,
+        ),
+      );
+    }
+    return id;
+  }
+
+  int _saved(String id) {
+    var total = 0;
+    for (final c in _history[id]!) {
+      if (!c.counts) continue;
+      total += c.kind == ContributionKind.contribution
+          ? c.amount.amount
+          : -c.amount.amount;
+    }
+    return total < 0 ? 0 : total;
+  }
+
+  SavingsGoal _view(_FakeGoal g) {
+    final saved = _saved(g.id);
+    final remaining = g.target - saved < 0 ? 0 : g.target - saved;
+    final complete = saved >= g.target;
+    final date = g.targetDate;
+    final days = date?.difference(today).inDays;
+    final overdue = !complete && days != null && days < 0;
+    int? monthly;
+    if (!complete && days != null && days >= 0) {
+      monthly = days == 0 ? remaining : (remaining * 30.4375 / days).ceil();
+    }
+    return SavingsGoal(
+      id: g.id,
+      name: g.name,
+      target: Money(g.target),
+      saved: Money(saved),
+      remaining: Money(remaining),
+      isComplete: complete,
+      isOverdue: overdue,
+      isArchived: g.archived,
+      targetDate: date,
+      accountId: g.accountId,
+      daysLeft: days,
+      monthlyNeeded: monthly == null ? null : Money(monthly),
+    );
+  }
+
+  _FakeGoal _find(String id) {
+    final g = _goals.where((g) => g.id == id).firstOrNull;
+    if (g == null) {
+      throw const DataFailure(
+        DataFailureCode.notFound,
+        'That goal could not be found.',
+      );
+    }
+    return g;
+  }
+
+  static const _archivedFailure = DataFailure(
+    DataFailureCode.conflict,
+    'This goal is archived. Bring it back to change it.',
+  );
+
+  @override
+  Future<GoalsOverview> overview() async {
+    if (failOverview) {
+      throw const DataFailure(DataFailureCode.network, 'No connection.');
+    }
+    final views = [for (final g in _goals) _view(g)];
+    views.sort(
+      (a, b) => a.isArchived == b.isArchived ? 0 : (a.isArchived ? 1 : -1),
+    );
+    return GoalsOverview(today: today, goals: views);
+  }
+
+  @override
+  Future<List<GoalContribution>> contributions(String goalId) async =>
+      _history[goalId]!.reversed.toList();
+
+  @override
+  Future<List<LinkableTransfer>> linkableTransfers(String goalId) async =>
+      List.of(linkable);
+
+  @override
+  Future<String> create({
+    required String name,
+    required Money target,
+    DateTime? targetDate,
+    String? accountId,
+  }) async {
+    createCalls.add(name);
+    return seed(
+      name: name,
+      target: target.amount,
+      targetDate: targetDate,
+      accountId: accountId,
+    );
+  }
+
+  @override
+  Future<void> update({
+    required String id,
+    required String name,
+    required Money target,
+    DateTime? targetDate,
+    String? accountId,
+  }) async {
+    updateCalls.add(name);
+    final g = _find(id);
+    if (g.archived) throw _archivedFailure;
+    g.name = name;
+    g.target = target.amount;
+    g.targetDate = targetDate;
+    g.accountId = accountId;
+  }
+
+  @override
+  Future<void> setArchived(String id, {required bool archived}) async {
+    archiveCalls.add((id: id, archived: archived));
+    _find(id).archived = archived;
+  }
+
+  @override
+  Future<void> addContribution({
+    required String operationId,
+    required String goalId,
+    required ContributionKind kind,
+    required Money amount,
+    required DateTime date,
+    String? note,
+    String? transactionId,
+  }) async {
+    contributionCalls.add((
+      operationId: operationId,
+      goalId: goalId,
+      kind: kind,
+      amount: amount.amount,
+      transactionId: transactionId,
+    ));
+    if (failNextContribution) {
+      failNextContribution = false;
+      throw const DataFailure(DataFailureCode.network, 'No connection.');
+    }
+    if (_ops.contains(operationId)) return;
+    final g = _find(goalId);
+    if (g.archived) throw _archivedFailure;
+    if (kind == ContributionKind.withdrawal && amount.amount > _saved(goalId)) {
+      throw const DataFailure(
+        DataFailureCode.validation,
+        'You cannot take out more than has been set aside for this goal.',
+      );
+    }
+    _ops.add(operationId);
+    _history[goalId]!.add(
+      GoalContribution(
+        id: 'c-${++_seq}',
+        kind: kind,
+        amount: amount,
+        date: date,
+        note: (note == null || note.trim().isEmpty) ? null : note.trim(),
+        transactionId: transactionId,
+        counts: true,
+      ),
+    );
+  }
+}
+
+class _FakeGoal {
+  _FakeGoal(this.id, this.name, this.target, this.targetDate, this.accountId);
+
+  final String id;
+  String name;
+  int target;
+  DateTime? targetDate;
+  String? accountId;
+  bool archived = false;
+}
+
 /// A ledger plus all repositories wired to it.
 class LedgerFixture {
   LedgerFixture() {
@@ -1585,6 +1818,7 @@ class LedgerFixture {
     imports = FakeImportRepository(ledger);
     budgets = FakeBudgetRepository(ledger);
     recurring = FakeRecurringRepository(ledger);
+    goals = FakeGoalsRepository(ledger);
   }
 
   final ledger = FakeLedger();
@@ -1594,6 +1828,7 @@ class LedgerFixture {
   late final FakeImportRepository imports;
   late final FakeBudgetRepository budgets;
   late final FakeRecurringRepository recurring;
+  late final FakeGoalsRepository goals;
   final picker = FakeCsvFilePicker();
   final connectivity = FakeConnectivity();
   final outboxStore = InMemoryOutboxStore();

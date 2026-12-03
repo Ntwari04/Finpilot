@@ -52,6 +52,7 @@ Do not manually re-run individual migration statements against a database where 
 12. `012_csv_import.sql` (CSV statement import)
 13. `013_budgets_and_categories.sql` (category changes, monthly budgets and allocations)
 14. `014_recurring_income_and_bills.sql` (recurring income and bills, occurrences, payments)
+15. `015_savings_goals.sql` (savings goals and their contribution history)
 
 ## Important implementation notes
 
@@ -220,3 +221,14 @@ A schedule says what is *expected*. It never posts anything and never changes a 
 - **`get_recurring_overview()`** returns today, every schedule (with its next due date while active) and the due dates that matter: overdue and unpaid ones of any age, plus those from 90 days back to 60 days ahead. **`get_month_schedule(month)`** returns the income and bills the schedules expect in a month (skipped ones left out; months beyond the 60 days project the current amount). It is a forecast: it is never counted as received income and does not affect budget allocation limits. The app offers it as a suggestion when planning with an expected income.
 - Writes are blocked while account deletion is pending; reading stays allowed.
 - **Not done yet:** reminders and push notifications (Phase 5), linking an existing transaction to a due date, rolling a schedule's category into the budget automatically, ending a schedule on a date.
+
+## Savings goals
+
+A goal is a plan. It never posts a transaction, changes a balance, or counts as income or spending; setting money aside is a record kept beside the ledger.
+
+- **Goals** (`savings_goals`): name (1-80), target above zero, an optional target date (today up to 50 years ahead; only checked when changed, so an old goal can be edited after its date passes), an optional account the money is kept in, archived or not. At most 50 that are not archived. Goals are archived, never deleted.
+- **History** (`goal_contributions`, append-only): a `contribution` or `withdrawal` with an amount, a date (not before 2000, not in the future), a note up to 200 characters and an operation id. A mistake is corrected with a withdrawal, never by editing. A withdrawal cannot exceed what is saved (`GOAL_INSUFFICIENT_SAVED`). Retrying with the same operation id records once; reusing it with different details is refused (`IDEMPOTENCY_KEY_REUSED`, which also covers pointing the same operation at a different transfer).
+- **Based on a transfer** (optional, contributions only): so money you moved into a savings account and then earmarked is not counted twice. The transaction must be a posted transfer into an account (`GOAL_TRANSFER_REQUIRED`), into the goal's account if it has one (`GOAL_TRANSFER_WRONG_ACCOUNT`), not reversed (`GOAL_TRANSFER_REVERSED`), and the amounts earmarked from one transfer cannot add up to more than the transfer (`GOAL_TRANSFER_OVER_ALLOCATED`). If the transfer is reversed later, the contribution stays in the history but stops counting, and saved falls accordingly. `get_linkable_transfers` lists posted transfers in from the last 180 days with their unearmarked remainder.
+- **Progress** is computed by the database (`get_savings_goals`): saved (never below zero), remaining, whether it is complete, days left, whether the date passed unmet, and the monthly amount needed (remaining spread over the days left, rounded up, the whole remaining amount if due today, none if there is no date, it is complete or the date passed).
+- Writes are blocked while account deletion is pending; reading stays allowed. Account purge removes goals and history.
+- **Not done yet:** reminders (Phase 5), automatic contributions, splitting one transfer across goals in a single step, rollover into a budget.

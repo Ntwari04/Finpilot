@@ -132,6 +132,54 @@ const _known = <String, DataFailure>{
     DataFailureCode.conflict,
     'A payment has been recorded for this one, so it cannot be skipped.',
   ),
+  'INVALID_TARGET_DATE': DataFailure(
+    DataFailureCode.validation,
+    'Choose a target date from today up to fifty years ahead.',
+  ),
+  'INVALID_DATE': DataFailure(
+    DataFailureCode.validation,
+    'Choose a date that is not in the future.',
+  ),
+  'INVALID_CONTRIBUTION_KIND': DataFailure(
+    DataFailureCode.validation,
+    'That change is not available.',
+  ),
+  'GOAL_NOT_FOUND': DataFailure(
+    DataFailureCode.notFound,
+    'That goal could not be found.',
+  ),
+  'GOAL_ARCHIVED': DataFailure(
+    DataFailureCode.conflict,
+    'This goal is archived. Bring it back to change it.',
+  ),
+  'GOAL_INSUFFICIENT_SAVED': DataFailure(
+    DataFailureCode.validation,
+    'You cannot take out more than has been set aside for this goal.',
+  ),
+  'WITHDRAWAL_CANNOT_LINK_TRANSFER': DataFailure(
+    DataFailureCode.validation,
+    'Taking money out cannot be based on a transfer.',
+  ),
+  'GOAL_TRANSFER_REQUIRED': DataFailure(
+    DataFailureCode.validation,
+    'Only a transfer into an account can be used here.',
+  ),
+  'GOAL_TRANSFER_REVERSED': DataFailure(
+    DataFailureCode.conflict,
+    'That transfer was reversed, so it cannot be used.',
+  ),
+  'GOAL_TRANSFER_WRONG_ACCOUNT': DataFailure(
+    DataFailureCode.validation,
+    'That transfer went into a different account than the one this goal is kept in.',
+  ),
+  'GOAL_TRANSFER_OVER_ALLOCATED': DataFailure(
+    DataFailureCode.validation,
+    'That is more than is left of that transfer. Choose a smaller amount or another transfer.',
+  ),
+  'TOO_MANY_GOALS': DataFailure(
+    DataFailureCode.validation,
+    'You have reached the limit of 50 goals. Archive one you no longer need.',
+  ),
   'TOO_MANY_RECURRING_ITEMS': DataFailure(
     DataFailureCode.validation,
     'You have reached the limit of 200 schedules. Cancel one you no longer need.',

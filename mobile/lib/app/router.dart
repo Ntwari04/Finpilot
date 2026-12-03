@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../features/bills/presentation/bills_screen.dart';
+import '../features/goals/presentation/goal_detail_screen.dart';
+import '../features/goals/presentation/goal_form_screen.dart';
+import '../features/goals/presentation/goals_screen.dart';
 import '../features/bills/presentation/schedule_form_screen.dart';
 import '../features/accounts/presentation/account_detail_screen.dart';
 import '../features/accounts/presentation/add_account_screen.dart';
@@ -113,6 +116,19 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: Routes.billEditPattern,
         builder: (_, state) =>
             ScheduleFormScreen(itemId: state.pathParameters['id']),
+      ),
+      GoRoute(path: Routes.goals, builder: (_, _) => const GoalsScreen()),
+      // '/goals/new' must come before '/goals/:id' so "new" is not read as an id.
+      GoRoute(path: Routes.goalNew, builder: (_, _) => const GoalFormScreen()),
+      GoRoute(
+        path: Routes.goalPattern,
+        builder: (_, state) =>
+            GoalDetailScreen(goalId: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: Routes.goalEditPattern,
+        builder: (_, state) =>
+            GoalFormScreen(goalId: state.pathParameters['id']),
       ),
       GoRoute(
         path: Routes.transferNewPath,

@@ -18,6 +18,8 @@ import 'package:finpilot/features/auth/data/supabase_auth_repository.dart';
 import 'package:finpilot/features/auth/domain/auth_repository.dart';
 import 'package:finpilot/features/bills/data/supabase_recurring_repository.dart';
 import 'package:finpilot/features/bills/domain/recurring.dart';
+import 'package:finpilot/features/goals/data/supabase_goals_repository.dart';
+import 'package:finpilot/features/goals/domain/savings_goal.dart';
 import 'package:finpilot/features/budgets/data/supabase_budget_repository.dart';
 import 'package:finpilot/features/budgets/domain/budget.dart';
 import 'package:finpilot/features/imports/data/supabase_import_repository.dart';
@@ -65,6 +67,7 @@ class _Session {
     imports = SupabaseImportRepository(client);
     budgets = SupabaseBudgetRepository(client);
     recurring = SupabaseRecurringRepository(client);
+    goals = SupabaseGoalsRepository(client);
   }
 
   late final String email;
@@ -77,6 +80,7 @@ class _Session {
   late final SupabaseImportRepository imports;
   late final SupabaseBudgetRepository budgets;
   late final SupabaseRecurringRepository recurring;
+  late final SupabaseGoalsRepository goals;
 
   Future<Account> account(String name) async =>
       (await accounts.list()).firstWhere((a) => a.name == name);
@@ -2923,6 +2927,250 @@ void main() {
         );
       },
     );
+  });
+
+  group('savings goals against the real database', () {
+    final g = _Session('goals');
+    late Account bank;
+    late Account savings;
+    late String phoneId;
+    late String transferTxId;
+    late String transferId;
+    final kigali = DateTime.now().toUtc().add(const Duration(hours: 2));
+    final today = DateTime(kigali.year, kigali.month, kigali.day);
+
+    Future<SavingsGoal> goal(String id) async =>
+        (await g.goals.overview()).goals.firstWhere((x) => x.id == id);
+
+    test(
+      'a new goal starts empty; saving is a plan and changes no balance',
+      () async {
+        await g.auth.signUp(
+          email: g.email,
+          password: _password,
+          fullName: 'Goals User',
+        );
+        await g.profile.completeOnboarding();
+        await g.accounts.create(
+          name: 'Bank',
+          type: AccountType.bank,
+          openingBalance: const Money(500000),
+        );
+        await g.accounts.create(
+          name: 'Savings',
+          type: AccountType.bank,
+          openingBalance: const Money(0),
+        );
+        bank = await g.account('Bank');
+        savings = await g.account('Savings');
+
+        expect((await g.goals.overview()).goals, isEmpty);
+        phoneId = await g.goals.create(
+          name: 'Phone',
+          target: const Money(300000),
+          targetDate: DateTime(today.year, today.month, today.day + 90),
+        );
+        final fresh = await goal(phoneId);
+        expect(fresh.saved, const Money(0));
+        expect(fresh.remaining, const Money(300000));
+        expect(fresh.monthlyNeeded, const Money(101459));
+
+        await g.goals.addContribution(
+          operationId: _uuid.v4(),
+          goalId: phoneId,
+          kind: ContributionKind.contribution,
+          amount: const Money(100000),
+          date: today,
+          note: 'first',
+        );
+        expect((await goal(phoneId)).saved, const Money(100000));
+        expect((await g.account('Bank')).balance, const Money(500000));
+        expect((await g.account('Savings')).balance, const Money(0));
+      },
+    );
+
+    test('a retried contribution counts once', () async {
+      final op = _uuid.v4();
+      for (var i = 0; i < 2; i++) {
+        await g.goals.addContribution(
+          operationId: op,
+          goalId: phoneId,
+          kind: ContributionKind.contribution,
+          amount: const Money(20000),
+          date: today,
+        );
+      }
+      expect((await goal(phoneId)).saved, const Money(120000));
+      expect(
+        () => g.goals.addContribution(
+          operationId: op,
+          goalId: phoneId,
+          kind: ContributionKind.contribution,
+          amount: const Money(25000),
+          date: today,
+        ),
+        throwsA(_failure(DataFailureCode.idempotencyReused)),
+      );
+    });
+
+    test('a withdrawal cannot exceed what is saved', () async {
+      expect(
+        () => g.goals.addContribution(
+          operationId: _uuid.v4(),
+          goalId: phoneId,
+          kind: ContributionKind.withdrawal,
+          amount: const Money(500000),
+          date: today,
+        ),
+        throwsA(_failure(DataFailureCode.validation)),
+      );
+      await g.goals.addContribution(
+        operationId: _uuid.v4(),
+        goalId: phoneId,
+        kind: ContributionKind.withdrawal,
+        amount: const Money(20000),
+        date: today,
+      );
+      expect((await goal(phoneId)).saved, const Money(100000));
+      final history = await g.goals.contributions(phoneId);
+      expect(history, hasLength(3));
+      expect(history.first.kind, ContributionKind.withdrawal);
+    });
+
+    test(
+      'a contribution can be based on a transfer, once, and stops counting if '
+      'the transfer is reversed',
+      () async {
+        await g.tx.transfer(
+          operationId: _uuid.v4(),
+          fromAccountId: bank.id,
+          toAccountId: savings.id,
+          amount: const Money(80000),
+          date: DateTime.now(),
+        );
+        final inn = (await g.tx.page(
+          accountId: savings.id,
+          limit: 5,
+        )).entries.firstWhere((e) => e.type == TransactionType.transferIn);
+        transferTxId = inn.id;
+        transferId = inn.transferId!;
+
+        final linkable = await g.goals.linkableTransfers(phoneId);
+        expect(linkable.map((t) => t.transactionId), contains(transferTxId));
+        expect(
+          linkable.firstWhere((t) => t.transactionId == transferTxId).available,
+          const Money(80000),
+        );
+
+        await g.goals.addContribution(
+          operationId: _uuid.v4(),
+          goalId: phoneId,
+          kind: ContributionKind.contribution,
+          amount: const Money(50000),
+          date: today,
+          transactionId: transferTxId,
+        );
+        expect((await goal(phoneId)).saved, const Money(150000));
+        // Only 30,000 of the transfer is left.
+        expect(
+          () => g.goals.addContribution(
+            operationId: _uuid.v4(),
+            goalId: phoneId,
+            kind: ContributionKind.contribution,
+            amount: const Money(40000),
+            date: today,
+            transactionId: transferTxId,
+          ),
+          throwsA(_failure(DataFailureCode.validation)),
+        );
+
+        await g.tx.reverseTransfer(
+          operationId: _uuid.v4(),
+          transferId: transferId,
+          reason: 'wrong account',
+        );
+        expect((await goal(phoneId)).saved, const Money(100000));
+        final history = await g.goals.contributions(phoneId);
+        expect(history.where((c) => !c.counts), hasLength(1));
+      },
+    );
+
+    test('archived goals take no changes and can be brought back', () async {
+      await g.goals.setArchived(phoneId, archived: true);
+      expect((await goal(phoneId)).isArchived, isTrue);
+      expect(
+        () => g.goals.addContribution(
+          operationId: _uuid.v4(),
+          goalId: phoneId,
+          kind: ContributionKind.contribution,
+          amount: const Money(1000),
+          date: today,
+        ),
+        throwsA(_failure(DataFailureCode.conflict)),
+      );
+      await g.goals.setArchived(phoneId, archived: false);
+      await g.goals.update(
+        id: phoneId,
+        name: 'New phone',
+        target: const Money(250000),
+      );
+      final g2 = await goal(phoneId);
+      expect(g2.name, 'New phone');
+      expect(g2.targetDate, isNull);
+    });
+
+    test('a goal whose target is reached is complete', () async {
+      await g.goals.addContribution(
+        operationId: _uuid.v4(),
+        goalId: phoneId,
+        kind: ContributionKind.contribution,
+        amount: const Money(150000),
+        date: today,
+      );
+      final done = await goal(phoneId);
+      expect(done.isComplete, isTrue);
+      expect(done.remaining, const Money(0));
+    });
+
+    test('another user cannot see or change these goals', () async {
+      final other = _Session('goals-other');
+      await other.auth.signUp(
+        email: other.email,
+        password: _password,
+        fullName: 'Other',
+      );
+      await other.profile.completeOnboarding();
+      expect((await other.goals.overview()).goals, isEmpty);
+      expect(
+        () => other.goals.addContribution(
+          operationId: _uuid.v4(),
+          goalId: phoneId,
+          kind: ContributionKind.contribution,
+          amount: const Money(1000),
+          date: today,
+        ),
+        throwsA(_failure(DataFailureCode.notFound)),
+      );
+    });
+
+    test('goals are read-only once account deletion is requested', () async {
+      await g.profile.requestDeletion();
+      expect(
+        () => g.goals.create(name: 'Late', target: const Money(1000)),
+        throwsA(_failure(DataFailureCode.readOnly)),
+      );
+      expect(
+        () => g.goals.addContribution(
+          operationId: _uuid.v4(),
+          goalId: phoneId,
+          kind: ContributionKind.withdrawal,
+          amount: const Money(1000),
+          date: today,
+        ),
+        throwsA(_failure(DataFailureCode.readOnly)),
+      );
+      expect((await g.goals.overview()).goals, isNotEmpty);
+    });
   });
 
   group('account deletion lifecycle', () {

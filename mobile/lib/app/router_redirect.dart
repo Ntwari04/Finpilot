@@ -23,9 +23,15 @@ class Routes {
   static const bills = '/bills';
   static const billNew = '/bills/new';
   static const billEditPattern = '/bills/:id';
+  static const goals = '/goals';
+  static const goalNew = '/goals/new';
+  static const goalPattern = '/goals/:id';
+  static const goalEditPattern = '/goals/:id/edit';
 
   static String accountDetail(String id) => '/accounts/$id';
   static String billEdit(String id) => '/bills/$id';
+  static String goal(String id) => '/goals/$id';
+  static String goalEdit(String id) => '/goals/$id/edit';
   static String importStatement(String id) => '/accounts/$id/import';
   static String imports(String id) => '/accounts/$id/imports';
   static String reconcile(String id) => '/accounts/$id/reconcile';

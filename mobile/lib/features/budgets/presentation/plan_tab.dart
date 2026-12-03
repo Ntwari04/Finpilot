@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../../app/router_redirect.dart';
 import '../../../shared/money/money.dart';
 import '../../bills/presentation/bills_providers.dart';
+import '../../goals/presentation/goals_providers.dart';
 import '../../profile/presentation/profile_providers.dart';
 import '../../transactions/domain/ledger.dart';
 import '../../transactions/presentation/transactions_providers.dart';
@@ -119,6 +120,8 @@ class _PlanBody extends ConsumerWidget {
         _SummaryCard(status: status, readOnly: readOnly),
         const SizedBox(height: 12),
         _ScheduleCard(month: status.month),
+        const SizedBox(height: 8),
+        const _GoalsCard(),
         const SizedBox(height: 16),
         Semantics(
           header: true,
@@ -204,6 +207,30 @@ class _ScheduleCard extends ConsumerWidget {
         subtitle: Text(subtitle),
         trailing: const Icon(Icons.chevron_right),
         onTap: () => context.push(Routes.bills),
+      ),
+    );
+  }
+}
+
+/// A link to the savings goals, with a short summary. Goals are plans; they never change a balance.
+class _GoalsCard extends ConsumerWidget {
+  const _GoalsCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final goals = ref.watch(goalsProvider).asData?.value.active;
+    final subtitle = (goals == null || goals.isEmpty)
+        ? 'Save towards something with a target and a date.'
+        : '${goals.length == 1 ? '1 goal' : '${goals.length} goals'}: '
+              '${Money(goals.fold(0, (a, g) => a + g.saved.amount)).format()} set aside of '
+              '${Money(goals.fold(0, (a, g) => a + g.target.amount)).format()}.';
+    return Card(
+      child: ListTile(
+        leading: const Icon(Icons.savings_outlined),
+        title: const Text('Savings goals'),
+        subtitle: Text(subtitle),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => context.push(Routes.goals),
       ),
     );
   }
