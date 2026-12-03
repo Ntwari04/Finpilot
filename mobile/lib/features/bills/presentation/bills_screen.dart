@@ -16,6 +16,7 @@ import '../../profile/presentation/profile_providers.dart';
 import '../../transactions/presentation/transactions_providers.dart';
 import '../domain/recurring.dart';
 import 'bills_providers.dart';
+import '../../../shared/widgets/label_value_row.dart';
 
 /// Recurring bills and regular income: what is due, what is overdue, and the schedules behind them.
 /// A schedule is only an expectation; nothing is posted until the person records a payment.
@@ -374,10 +375,7 @@ class _Row extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 2),
-    child: Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [Text(label), Text(value)],
-    ),
+    child: LabelValueRow(children: [Text(label), Text(value)]),
   );
 }
 

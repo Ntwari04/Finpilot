@@ -14,6 +14,7 @@ import '../../profile/presentation/profile_providers.dart';
 import '../../transactions/presentation/transactions_providers.dart';
 import '../domain/reconciliation.dart';
 import 'reconciliation_providers.dart';
+import '../../../shared/widgets/label_value_row.dart';
 
 enum _Stage { enter, review, done }
 
@@ -256,8 +257,7 @@ class _ReconcileScreenState extends ConsumerState<ReconcileScreen> {
                 const SizedBox(height: 8),
                 _Row('You entered', preview.observed.format()),
                 const Divider(height: 24),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                LabelValueRow(
                   children: [
                     Text('Difference', style: theme.textTheme.titleMedium),
                     SignedAmountText(
@@ -351,9 +351,6 @@ class _Row extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [Text(label), Text(value)],
-    );
+    return LabelValueRow(children: [Text(label), Text(value)]);
   }
 }

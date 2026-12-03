@@ -7,6 +7,7 @@ import '../../../app/router_redirect.dart';
 import '../../../shared/money/money.dart';
 import '../domain/report.dart';
 import 'reports_providers.dart';
+import '../../../shared/widgets/label_value_row.dart';
 
 /// Where the month's money went and came from, with every line opening the entries behind it.
 /// The database computes every figure; this screen only shows them.
@@ -188,21 +189,18 @@ class _SummaryCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            LabelValueRow(
               children: [
                 const Text('Income received'),
                 Text(report.income.format()),
               ],
             ),
             const SizedBox(height: 4),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            LabelValueRow(
               children: [const Text('Spent'), Text(report.spent.format())],
             ),
             const Divider(),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            LabelValueRow(
               children: [
                 Text(
                   net >= 0 ? 'Received less spent' : 'Spent more than received',

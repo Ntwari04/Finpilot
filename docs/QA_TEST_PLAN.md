@@ -9,7 +9,7 @@ Status at 2026-12-03. "Automated" means it runs in `supabase test db`, `flutter 
 | Concurrency | same operation 12 ways in parallel, transfers, posting during reconciliation | `bash supabase/tests/concurrency.sh` (needs psql and `DATABASE_URL`) | pass |
 | Backup and restore | dump, restore to a scratch database, compare rows and balances, RLS intact | `bash scripts/backup-restore-drill.sh` | pass (local stack only) |
 | Load | many people posting and reading at once | `bash scripts/load-check.sh` | 10 clients: 0 failures, ~740 posts/s, reads ~126 tx/s (local, not a hosted-plan figure) |
-| App unit and widget | screens, flows, error mapping, read-only mode, offline queue | `flutter test` in `mobile/` | 523 pass |
+| App unit and widget | screens, flows, error mapping, read-only mode, offline queue | `flutter test` in `mobile/` | 524 pass |
 | App integration | the real repositories against the local database | `flutter test integration_test` with the local stack up | 140 pass |
 | Push sender logic | message shape, FCM error classification, service-account JWT | `node --test supabase/functions/send-push/fcm.test.ts` | 8 pass |
 | Static | analysis | `flutter analyze` | clean |
@@ -35,7 +35,10 @@ Findings, none blocking, all handled the same day:
 3. **Bill row said "next Dec 3" after that date's payment was recorded.** Not a bug: "next" is the next scheduled date on or after today, and today's occurrence is shown as Paid in the list below. Left as is.
 4. **Add account and Add transaction did nothing visible while read-only.** Fixed: they now show "Your account is read-only while deletion is pending. Cancel the deletion to make changes."; the read-only test was updated to check the message.
 
-Not covered by the walk-through: CSV import on a device (file picker), budget category editing, small screens, large text, TalkBack, dark mode.
+### Third pass (2026-12-03, new build with the fixes)
+Verified on the device: a validation message disappears as soon as the field is corrected (Add goal); the debt payment dialog warns "MoMo wallet will be overdrawn by RWF 15,800." before saving; a Food budget of RWF 30,000 was assigned and shows "RWF 30,000 left"; trying 500,000 is refused with "That is more than is available to allocate this month."; dark mode looks right on the overview.
+**Finding (fixed):** at 1.8 times text size the "This month" card on the overview ran off the right edge (label and amount side by side). Same pattern existed on the reports summary, plan summary, bill details and reconciliation. Fixed with one shared `LabelValueRow` that wraps both sides; a widget test covers a 2x text scale on a 360 pixel screen. Re-checked on the device: the overview card wraps cleanly; no overflow was logged while opening the other tabs. Not every screen was inspected by eye at large text.
+Not covered: removing a budget category, CSV import on a device (file picker), small screens, TalkBack, the read-only message on a device (widget-tested only).
 
 ## Release-blocking checks (TDS section 15)
 | # | Check | Status | Evidence |

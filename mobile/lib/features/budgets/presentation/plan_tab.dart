@@ -14,6 +14,7 @@ import '../../transactions/presentation/transactions_providers.dart';
 import '../domain/budget.dart';
 import 'budget_editors.dart';
 import 'budget_providers.dart';
+import '../../../shared/widgets/label_value_row.dart';
 
 /// The monthly plan: what came in, where it is assigned, and how much of each category is used.
 class PlanTab extends ConsumerWidget {
@@ -345,8 +346,7 @@ class _SummaryCard extends ConsumerWidget {
             const Divider(height: 24),
             Semantics(
               liveRegion: true,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              child: LabelValueRow(
                 children: [
                   Text(
                     left.isNegative ? 'Over-assigned by' : 'Left to assign',

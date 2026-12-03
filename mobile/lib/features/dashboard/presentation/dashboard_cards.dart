@@ -10,6 +10,7 @@ import '../../debts/presentation/debts_providers.dart';
 import '../../goals/presentation/goals_providers.dart';
 import '../../notifications/presentation/notifications_providers.dart';
 import '../domain/upcoming.dart';
+import '../../../shared/widgets/label_value_row.dart';
 
 /// Each card loads on its own, so one that fails never hides the others. Every figure is computed by the database.
 
@@ -79,21 +80,18 @@ class ThisMonthCard extends ConsumerWidget {
                   child: Text('This month', style: theme.textTheme.titleMedium),
                 ),
                 const SizedBox(height: 8),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                LabelValueRow(
                   children: [
                     const Text('Income received'),
                     Text(s.receivedIncome.format()),
                   ],
                 ),
                 const SizedBox(height: 4),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                LabelValueRow(
                   children: [const Text('Spent'), Text(s.totalSpent.format())],
                 ),
                 const Divider(),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                LabelValueRow(
                   children: [
                     Text(
                       left >= 0
