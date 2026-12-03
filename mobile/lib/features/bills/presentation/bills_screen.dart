@@ -497,6 +497,7 @@ class _PaymentDialogState extends ConsumerState<_PaymentDialog> {
       title: Text(income ? 'Record money received' : 'Record payment'),
       content: SingleChildScrollView(
         child: Form(
+          autovalidateMode: AutovalidateMode.onUserInteraction,
           key: _formKey,
           child: Column(
             mainAxisSize: MainAxisSize.min,

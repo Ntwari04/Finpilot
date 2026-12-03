@@ -136,6 +136,7 @@ class _FormState extends ConsumerState<_Form> {
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Form(
+          autovalidateMode: AutovalidateMode.onUserInteraction,
           key: _formKey,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

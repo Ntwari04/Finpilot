@@ -82,6 +82,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       showBack: true,
       children: [
         Form(
+          autovalidateMode: AutovalidateMode.onUserInteraction,
           key: _formKey,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

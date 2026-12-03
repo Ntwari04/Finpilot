@@ -9,7 +9,7 @@ Status at 2026-12-03. "Automated" means it runs in `supabase test db`, `flutter 
 | Concurrency | same operation 12 ways in parallel, transfers, posting during reconciliation | `bash supabase/tests/concurrency.sh` (needs psql and `DATABASE_URL`) | pass |
 | Backup and restore | dump, restore to a scratch database, compare rows and balances, RLS intact | `bash scripts/backup-restore-drill.sh` | pass (local stack only) |
 | Load | many people posting and reading at once | `bash scripts/load-check.sh` | 10 clients: 0 failures, ~740 posts/s, reads ~126 tx/s (local, not a hosted-plan figure) |
-| App unit and widget | screens, flows, error mapping, read-only mode, offline queue | `flutter test` in `mobile/` | 520 pass |
+| App unit and widget | screens, flows, error mapping, read-only mode, offline queue | `flutter test` in `mobile/` | 523 pass |
 | App integration | the real repositories against the local database | `flutter test integration_test` with the local stack up | 140 pass |
 | Push sender logic | message shape, FCM error classification, service-account JWT | `node --test supabase/functions/send-push/fcm.test.ts` | 8 pass |
 | Static | analysis | `flutter analyze` | clean |
@@ -29,11 +29,11 @@ Passed, each checked on screen and against the database:
 - **Forecast income**: "Plan with expected income" is labelled as a forecast that is never counted as received.
 - **Account deletion**: the confirmation explains 30 days read-only; the overview and settings show "Account deletion scheduled" with Cancel deletion; adding an account is blocked; Cancel deletion clears both profile columns.
 
-Findings, none blocking:
-1. **Stale validation message** (minor, not fixed): a validation error stays visible after the field becomes valid, until the next submit. Seen on sign-up, the transfer amount and the goal amount. Fix: validate again as the person types after the first error (`AutovalidateMode.onUserInteraction`).
-2. **Debt payment from an account that cannot cover it gives no warning** (unlike transfers). The result is flagged afterwards, but a heads-up before saving would match the transfer screen.
-3. **Bill row still says "next Dec 3" after that date's payment was recorded** (looks like the schedule row is not refreshed or computes the next date from the unpaid occurrence); check whether the row should say "next Jan 3".
-4. Add account while read-only does nothing visible; a short message would explain why.
+Findings, none blocking, all handled the same day:
+1. **Stale validation message**: a validation error stayed visible after the field became valid, until the next submit. Fixed: every form re-validates as the person types after first touching a field (`AutovalidateMode.onUserInteraction`); widget test added.
+2. **Debt payment from an account that cannot cover it gave no warning** (unlike transfers). Fixed: the payment dialog now says "<account> will be overdrawn by RWF N." before saving, and still allows it; widget tests for both cases.
+3. **Bill row said "next Dec 3" after that date's payment was recorded.** Not a bug: "next" is the next scheduled date on or after today, and today's occurrence is shown as Paid in the list below. Left as is.
+4. **Add account and Add transaction did nothing visible while read-only.** Fixed: they now show "Your account is read-only while deletion is pending. Cancel the deletion to make changes."; the read-only test was updated to check the message.
 
 Not covered by the walk-through: CSV import on a device (file picker), budget category editing, small screens, large text, TalkBack, dark mode.
 

@@ -343,4 +343,44 @@ void main() {
     );
     expect(pay.onPressed, isNull);
   });
+
+  testWidgets('a payment the account cannot cover warns before saving', (
+    tester,
+  ) async {
+    await _start(
+      tester,
+      seed: (f) => f.debts.seed(name: 'Loan', balance: 700000),
+    );
+    await _openDebt(tester, 'Loan');
+    await _openPayment(tester);
+    expect(find.text('Bank will be overdrawn by RWF 200,000.'), findsOneWidget);
+  });
+
+  testWidgets('a payment the account covers shows no warning', (tester) async {
+    await _start(
+      tester,
+      seed: (f) => f.debts.seed(name: 'Loan', balance: 300000),
+    );
+    await _openDebt(tester, 'Loan');
+    await _openPayment(tester);
+    expect(find.textContaining('overdrawn'), findsNothing);
+  });
+
+  testWidgets('a validation message clears once the field is corrected', (
+    tester,
+  ) async {
+    await _start(
+      tester,
+      seed: (f) => f.debts.seed(name: 'Loan', balance: 300000),
+    );
+    await _openDebt(tester, 'Loan');
+    await _openPayment(tester);
+    final field = find.widgetWithText(TextFormField, 'Reduces the debt (RWF)');
+    await tester.enterText(field, 'abc');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Enter a whole amount'), findsOneWidget);
+    await tester.enterText(field, '5000');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Enter a whole amount'), findsNothing);
+  });
 }

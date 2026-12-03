@@ -54,6 +54,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       title: 'Sign in to your account',
       children: [
         Form(
+          autovalidateMode: AutovalidateMode.onUserInteraction,
           key: _formKey,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

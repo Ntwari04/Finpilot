@@ -141,6 +141,7 @@ class _TransferFormState extends ConsumerState<_TransferForm> {
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Form(
+          autovalidateMode: AutovalidateMode.onUserInteraction,
           key: _formKey,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

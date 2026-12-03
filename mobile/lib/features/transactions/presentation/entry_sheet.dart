@@ -271,6 +271,7 @@ class _ReasonDialogState extends State<_ReasonDialog> {
         widget.wholeTransfer ? 'Reverse this transfer?' : 'Reverse this entry?',
       ),
       content: Form(
+        autovalidateMode: AutovalidateMode.onUserInteraction,
         key: _formKey,
         child: Column(
           mainAxisSize: MainAxisSize.min,

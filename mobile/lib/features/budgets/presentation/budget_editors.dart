@@ -96,6 +96,7 @@ class _AllocationDialogState extends ConsumerState<_AllocationDialog> {
     return AlertDialog(
       title: Text(widget.categoryName),
       content: Form(
+        autovalidateMode: AutovalidateMode.onUserInteraction,
         key: _formKey,
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -285,6 +286,7 @@ class _PlanningDialogState extends ConsumerState<_PlanningDialog> {
     return AlertDialog(
       title: const Text('Plan with expected income'),
       content: Form(
+        autovalidateMode: AutovalidateMode.onUserInteraction,
         key: _formKey,
         child: Column(
           mainAxisSize: MainAxisSize.min,

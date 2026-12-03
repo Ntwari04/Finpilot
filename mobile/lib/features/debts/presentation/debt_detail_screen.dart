@@ -341,10 +341,17 @@ class _PaymentDialogState extends ConsumerState<_PaymentDialog> {
       _part(_principal).amount + _part(_interest).amount + _part(_fee).amount,
     );
 
+    // Overdrafts are allowed and flagged, so this only informs; it never blocks.
+    final source = accounts.where((a) => a.id == selected).firstOrNull;
+    final overdrawnBy = source != null && total.amount > source.balance.amount
+        ? Money(total.amount - source.balance.amount)
+        : null;
+
     return AlertDialog(
       title: const Text('Record payment'),
       content: SingleChildScrollView(
         child: Form(
+          autovalidateMode: AutovalidateMode.onUserInteraction,
           key: _formKey,
           onChanged: () => setState(() {}),
           child: Column(
@@ -400,6 +407,13 @@ class _PaymentDialogState extends ConsumerState<_PaymentDialog> {
                 'Total paid: ${total.format()}',
                 style: Theme.of(context).textTheme.titleSmall,
               ),
+              if (overdrawnBy != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  '${source!.name} will be overdrawn by ${overdrawnBy.format()}.',
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ],
               const SizedBox(height: 12),
               TextFormField(
                 controller: _note,

@@ -1123,20 +1123,20 @@ void main() {
         isNull,
       );
 
-      await openTab(tester, 'Accounts');
-      expect(
-        tester
-            .widget<FloatingActionButton>(find.byType(FloatingActionButton))
-            .onPressed,
-        isNull,
-      );
-      await openTab(tester, 'Activity');
-      expect(
-        tester
-            .widget<FloatingActionButton>(find.byType(FloatingActionButton))
-            .onPressed,
-        isNull,
-      );
+      for (final tab in ['Accounts', 'Activity']) {
+        await openTab(tester, tab);
+        await tester.tap(find.byType(FloatingActionButton));
+        await tester.pump();
+        expect(find.textContaining('read-only while deletion'), findsOneWidget);
+        expect(
+          find.text('Add account'),
+          tab == 'Accounts' ? findsOneWidget : findsNothing,
+        );
+        ScaffoldMessenger.of(
+          tester.element(find.byType(Scaffold).first),
+        ).clearSnackBars();
+        await tester.pumpAndSettle();
+      }
     });
 
     testWidgets(

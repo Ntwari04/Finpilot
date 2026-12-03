@@ -323,6 +323,7 @@ class _ContributionDialogState extends ConsumerState<_ContributionDialog> {
       title: Text(_taking ? 'Take money out' : 'Set money aside'),
       content: SingleChildScrollView(
         child: Form(
+          autovalidateMode: AutovalidateMode.onUserInteraction,
           key: _formKey,
           child: Column(
             mainAxisSize: MainAxisSize.min,

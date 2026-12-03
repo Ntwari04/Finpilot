@@ -24,6 +24,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   static const _titles = ['FinPilot', 'Accounts', 'Activity', 'Plan'];
 
+  void _explainReadOnly() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Your account is read-only while deletion is pending. Cancel the deletion to make changes.',
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final readOnly = ref.watch(readOnlyProvider);
@@ -32,14 +42,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     Widget? fab;
     if (_index == 1) {
       fab = FloatingActionButton.extended(
-        onPressed: readOnly ? null : () => context.push(Routes.accountNew),
+        onPressed: readOnly
+            ? _explainReadOnly
+            : () => context.push(Routes.accountNew),
         icon: const Icon(Icons.add),
         label: const Text('Add account'),
       );
     } else if (_index == 2) {
       fab = FloatingActionButton.extended(
         onPressed: readOnly
-            ? null
+            ? _explainReadOnly
             : () => context.push(Routes.transactionNew()),
         icon: const Icon(Icons.add),
         label: const Text('Add transaction'),

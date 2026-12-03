@@ -164,6 +164,7 @@ class _ReconcileScreenState extends ConsumerState<ReconcileScreen> {
 
   Widget _buildEnter(BuildContext context, Account? account) {
     return Form(
+      autovalidateMode: AutovalidateMode.onUserInteraction,
       key: _formKey,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
