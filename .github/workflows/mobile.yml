@@ -22,6 +22,8 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
+          # Pinned to the version the code is formatted and tested with, so CI does not change under us.
+          flutter-version: 3.44.4
           channel: stable
           cache: true
 
@@ -58,6 +60,8 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
+          # Pinned to the version the code is formatted and tested with, so CI does not change under us.
+          flutter-version: 3.44.4
           channel: stable
           cache: true
 
