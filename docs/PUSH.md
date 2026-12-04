@@ -1,6 +1,6 @@
 # Push delivery
 
-Status at 2026-12-04: **the Firebase client is in the app and a real push has been delivered to an emulator through the real Firebase project (finpilot-cfc18), with the sender running locally against the local database.** Not yet done: `send-push` deployed on the hosted project, the 5-minute schedule, and a test on a real phone. A push message is only a copy of an in-app reminder. The reminder record in the database is the source of truth; if push never arrives, the inbox is still right.
+Status at 2026-12-04: **the Firebase client is in the app and a real push has been delivered to an emulator through the real Firebase project (finpilot-cfc18), with the sender running locally against the local database.** `send-push` is deployed on the hosted project (2026-12-04, `--no-verify-jwt`; with no or a wrong secret it answers 403, with the right one 200) and scheduled every 5 minutes by `pg_cron` calling it through `pg_net`, the secret read from Supabase Vault (`send_push_secret`), not written in the job text; the first run at 14:45 UTC succeeded (200, nothing to send yet). Not yet done: a push from the hosted project to a phone (needs a hosted user with the app pointed at it, which needs email set up), and a test on a real phone. A push message is only a copy of an in-app reminder. The reminder record in the database is the source of truth; if push never arrives, the inbox is still right.
 
 ## How it works
 ```

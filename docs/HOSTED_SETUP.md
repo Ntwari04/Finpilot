@@ -83,6 +83,7 @@ Run the same checks the local audit does, from the SQL editor, and compare: ever
 | CAPTCHA | Off for now; decide before public launch | 2026-12-04 |
 | SMTP provider | None yet (built-in sender, heavily limited) | 2026-12-04 |
 | Backups / PITR | Not available on Free; move to Pro before real money | 2026-12-04 |
+| Push sender job | `finpilot-send-push` every 5 minutes (`pg_cron` + `pg_net`, secret in Vault); first run succeeded 2026-12-04 | 2026-12-04 |
 | Purge job scheduled | Yes: `finpilot-purge-deleted-accounts`, 02:00 UTC daily, active (first run result still to check in `cron.job_run_details`) | 2026-12-04 |
 | Restore drill (duration) | | |
 
