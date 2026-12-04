@@ -87,7 +87,16 @@ class _AiManagerScreenState extends ConsumerState<AiManagerScreen> {
   }
 
   Future<void> _chooseAnother(AiSuggestion s) async {
-    final all = await ref.read(categoriesProvider.future);
+    ref.invalidate(categoriesProvider);
+    final List<Category> all;
+    try {
+      all = await ref.read(categoriesProvider.future);
+    } catch (_) {
+      _say(
+        'Categories could not be loaded. Check your connection and try again.',
+      );
+      return;
+    }
     if (!mounted) return;
     final wanted = s.entry.isIncome
         ? CategoryKind.income

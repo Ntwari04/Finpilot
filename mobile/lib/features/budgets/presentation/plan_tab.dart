@@ -54,6 +54,7 @@ class PlanTab extends ConsumerWidget {
             data: (s) => RefreshIndicator(
               onRefresh: () async {
                 ref.invalidate(budgetStatusProvider(month));
+                ref.invalidate(detectedProvider);
                 try {
                   await ref.read(budgetStatusProvider(month).future);
                 } catch (_) {

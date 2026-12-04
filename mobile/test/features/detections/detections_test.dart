@@ -190,4 +190,39 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Nothing dismissed.'), findsOneWidget);
   });
+
+  testWidgets(
+    'offline, adding explains why and works again once the connection is back',
+    (tester) async {
+      final f = await start(
+        tester,
+        seed: (f) => f.detections.add(amount: 12000),
+      );
+      f.accountsRepoFail(true);
+      await tester.tap(find.text('Add as entry'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('accounts could not be loaded'),
+        findsOneWidget,
+      );
+      expect(find.text('Which account paid it?'), findsNothing);
+      expect(f.detections.confirmed, isEmpty);
+      f.accountsRepoFail(false);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.tap(find.text('Add as entry'));
+      await tester.pumpAndSettle();
+      expect(find.text('Which account paid it?'), findsOneWidget);
+    },
+  );
+
+  testWidgets('pulling down on the Plan tab brings in newly detected items', (
+    tester,
+  ) async {
+    final f = await start(tester, open: false);
+    expect(find.text('Detected transactions'), findsNothing);
+    f.detections.add(amount: 12000);
+    await tester.fling(find.byType(ListView).first, const Offset(0, 400), 1000);
+    await tester.pumpAndSettle();
+    expect(find.text('Detected transactions'), findsOneWidget);
+  });
 }

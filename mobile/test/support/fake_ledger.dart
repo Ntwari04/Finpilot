@@ -569,8 +569,15 @@ class FakeAccountsRepository implements AccountsRepository {
   final List<({String name, AccountType type, int opening, String? provider})>
   createCalls = [];
 
+  bool failList = false;
+
   @override
-  Future<List<Account>> list() async => ledger.accounts();
+  Future<List<Account>> list() async {
+    if (failList) {
+      throw const DataFailure(DataFailureCode.network, 'Offline.');
+    }
+    return ledger.accounts();
+  }
 
   @override
   Future<String> create({
@@ -2791,6 +2798,8 @@ class LedgerFixture {
   }
 
   final detections = FakeDetectionsRepository();
+
+  void accountsRepoFail(bool fail) => accounts.failList = fail;
 
   final ledger = FakeLedger();
   late final FakeAccountsRepository accounts;

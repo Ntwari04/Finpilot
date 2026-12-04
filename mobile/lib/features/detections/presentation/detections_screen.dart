@@ -41,7 +41,17 @@ class _DetectionsScreenState extends ConsumerState<DetectionsScreen> {
   }
 
   Future<void> _add(DetectedTransaction item) async {
-    final accounts = await ref.read(accountsProvider.future);
+    // Ask again every time: a list that failed earlier (for example offline) must not stay failed.
+    ref.invalidate(accountsProvider);
+    final List<Account> accounts;
+    try {
+      accounts = await ref.read(accountsProvider.future);
+    } catch (_) {
+      _say(
+        'Your accounts could not be loaded. Check your connection and try again.',
+      );
+      return;
+    }
     if (!mounted) return;
     if (accounts.isEmpty) {
       _say('Add an account first.');

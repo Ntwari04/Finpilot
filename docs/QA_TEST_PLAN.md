@@ -9,7 +9,7 @@ Status at 2026-12-03. "Automated" means it runs in `supabase test db`, `flutter 
 | Concurrency | same operation 12 ways in parallel, transfers, posting during reconciliation | `bash supabase/tests/concurrency.sh` (needs psql and `DATABASE_URL`) | pass |
 | Backup and restore | dump, restore to a scratch database, compare rows and balances, RLS intact | `bash scripts/backup-restore-drill.sh` | pass (local stack only) |
 | Load | many people posting and reading at once | `bash scripts/load-check.sh` | 10 clients: 0 failures, ~740 posts/s, reads ~126 tx/s (local, not a hosted-plan figure) |
-| App unit and widget | screens, flows, error mapping, read-only mode, offline queue | `flutter test` in `mobile/` | 538 pass |
+| App unit and widget | screens, flows, error mapping, read-only mode, offline queue | `flutter test` in `mobile/` | 540 pass |
 | App integration | the real repositories against the local database | `flutter test integration_test` with the local stack up | 144 pass |
 | Push sender logic | message shape, FCM error classification, service-account JWT | `node --test supabase/functions/send-push/fcm.test.ts` | 8 pass |
 | Static | analysis | `flutter analyze` | clean |
@@ -60,6 +60,10 @@ Verified on the device: **signing back in as the first person** (Aline, local te
 Verified on the device: **month navigation** on Plan: November (empty, "Nothing scheduled this month") and January 2027 (shows the monthly Rent as expected) both open without errors. **Activity paging** with 70 extra entries added through the posting function (page size 30): the list shows 30, ends with "Load older transactions", loads the next pages, and after the last page the button is gone with the oldest entry (the 1 December import) at the bottom. Entries were not counted one by one, so a duplicate or gap between pages is not ruled out by this check (the repository paging has widget and integration tests).
 Visual note (fixed): the floating "Add transaction" button partly covered "Load older transactions"; the list footer now leaves room below it.
 Not covered: TalkBack spoken output, a real phone on a real network.
+
+### Twelfth pass (2026-12-04): detected transactions with the flag on
+Fresh emulator install, new user, one account (RWF 200,000). The SMS flag was turned on in the local database and four detections were submitted through the database function (the Android reader does not exist). Verified on the device: the Plan tab card appeared only when something was waiting, with the right count and "not in your balances yet"; the list shows newest first with direction, amount and a not-in-balance note; **Add as entry** asked which account paid it and posted one manual entry (Market 12,000), and the database row, the balance (188,000) and the Added tab all agreed; **Dismiss** posted nothing; an incoming item (Salary part 50,000) became income; after all adds the balance was 235,000 = 200,000 - 12,000 - 3,000 + 50,000 and the Overview showed income 50,000 and spent 15,000, matching the database; once nothing is waiting the Plan card disappears.
+**Findings (both fixed the same day, with widget tests):** (1) pulling down on the Plan tab did not refresh the detected card, so new items showed only after restarting the app; (2) offline, **Add as entry** did nothing at all (the accounts list failed with an unhandled error) and, after reconnecting, kept failing because the failed list stayed cached. It now says "Your accounts could not be loaded. Check your connection and try again." and works again once back online. The same pattern in the AI Manager's "Choose another" (categories list) got the same fix. Re-run on the device: both behave correctly. Not tested: the flag turned on from a real operator console, and the Android SMS reader (not built). The local flag was set back to off afterwards.
 
 ## Release-blocking checks (TDS section 15)
 | # | Check | Status | Evidence |
