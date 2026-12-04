@@ -76,12 +76,14 @@ Run the same checks the local audit does, from the SQL editor, and compare: ever
 ## Record of settings (fill in)
 | Setting | Value | Date |
 |---|---|---|
-| Region | | |
-| Plan | | |
-| Email confirmation | | |
-| Leaked-password protection | | |
-| CAPTCHA | | |
-| SMTP provider | | |
-| Backups / PITR | | |
+| Region | eu-central-1 | 2026-12-04 |
+| Plan | Free (no backups, no leaked-password protection) | 2026-12-04 |
+| Email confirmation | On (already the project default; verified) | 2026-12-04 |
+| Leaked-password protection | Unavailable on Free | 2026-12-04 |
+| CAPTCHA | Off for now; decide before public launch | 2026-12-04 |
+| SMTP provider | None yet (built-in sender, heavily limited) | 2026-12-04 |
+| Backups / PITR | Not available on Free; move to Pro before real money | 2026-12-04 |
 | Purge job scheduled | | |
 | Restore drill (duration) | | |
+
+Other values set on 2026-12-04: minimum password length 10 (was 6); Site URL `https://finpilot.example` (placeholder, was `http://localhost:3000`); no redirect URLs; `pg_cron` and `pg_net` enabled; rate limits left at the defaults.
