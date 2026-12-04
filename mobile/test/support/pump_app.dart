@@ -1,6 +1,7 @@
 import 'package:finpilot/app/app.dart';
 import 'package:finpilot/features/accounts/presentation/accounts_providers.dart';
 import 'package:finpilot/features/ai/presentation/ai_providers.dart';
+import 'package:finpilot/features/detections/presentation/detections_providers.dart';
 import 'package:finpilot/features/auth/presentation/auth_providers.dart';
 import 'package:finpilot/features/bills/presentation/bills_providers.dart';
 import 'package:finpilot/features/budgets/presentation/budget_providers.dart';
@@ -51,6 +52,7 @@ Future<void> pumpApp(
         debtsRepositoryProvider.overrideWithValue(fixture.debts),
         reportsRepositoryProvider.overrideWithValue(fixture.reports),
         aiRepositoryProvider.overrideWithValue(fixture.ai),
+        detectionsRepositoryProvider.overrideWithValue(fixture.detections),
         notificationsRepositoryProvider.overrideWithValue(
           fixture.notifications,
         ),

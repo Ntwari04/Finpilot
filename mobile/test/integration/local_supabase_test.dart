@@ -15,6 +15,8 @@ import 'package:finpilot/core/errors/data_failure.dart';
 import 'package:finpilot/features/accounts/data/supabase_accounts_repository.dart';
 import 'package:finpilot/features/accounts/domain/account.dart';
 import 'package:finpilot/features/ai/data/supabase_ai_repository.dart';
+import 'package:finpilot/features/detections/data/supabase_detections_repository.dart';
+import 'package:finpilot/features/detections/domain/detected_transaction.dart';
 import 'package:finpilot/features/ai/domain/ai_suggestion.dart';
 import 'package:finpilot/features/ai/domain/weekly_review.dart';
 import 'package:finpilot/features/auth/data/supabase_auth_repository.dart';
@@ -83,6 +85,7 @@ class _Session {
     reports = SupabaseReportsRepository(client);
     ai = SupabaseAiRepository(client);
     push = SupabasePushRepository(client);
+    detections = SupabaseDetectionsRepository(client);
   }
 
   late final String email;
@@ -101,6 +104,7 @@ class _Session {
   late final SupabaseReportsRepository reports;
   late final SupabaseAiRepository ai;
   late final SupabasePushRepository push;
+  late final SupabaseDetectionsRepository detections;
 
   Future<Account> account(String name) async =>
       (await accounts.list()).firstWhere((a) => a.name == name);
@@ -3654,6 +3658,44 @@ void main() {
       );
       expect(await b.notifications.generate(), 0);
     });
+  });
+
+  group('detected transactions against the real database', () {
+    final d = _Session('detected');
+
+    test(
+      'with the feature off nothing is listed and nothing can be decided',
+      () async {
+        await d.auth.signUp(
+          email: d.email,
+          password: _password,
+          fullName: 'Detected User',
+        );
+        await d.profile.completeOnboarding();
+        await d.accounts.create(
+          name: 'Wallet',
+          type: AccountType.cash,
+          openingBalance: const Money(1000),
+        );
+        final wallet = await d.account('Wallet');
+        for (final s in DetectionStatus.values) {
+          expect(await d.detections.list(s), isEmpty);
+        }
+        await expectLater(
+          d.detections.confirm(
+            id: _uuid.v4(),
+            operationId: _uuid.v4(),
+            accountId: wallet.id,
+          ),
+          throwsA(_failure(DataFailureCode.notFound)),
+        );
+        await expectLater(
+          d.detections.dismiss(_uuid.v4()),
+          throwsA(_failure(DataFailureCode.notFound)),
+        );
+        expect((await d.accounts.list()).single.balance.amount, 1000);
+      },
+    );
   });
 
   group('reports against the real database', () {

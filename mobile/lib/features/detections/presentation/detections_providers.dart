@@ -1,0 +1,18 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../auth/presentation/auth_providers.dart';
+import '../domain/detected_transaction.dart';
+
+/// Supplied in `main()` (real Supabase) or by tests (fakes).
+final detectionsRepositoryProvider = Provider<DetectionsRepository>(
+  (ref) => throw UnimplementedError(
+    'detectionsRepositoryProvider must be overridden',
+  ),
+);
+
+final detectedProvider = FutureProvider.autoDispose
+    .family<List<DetectedTransaction>, DetectionStatus>((ref, status) async {
+      final user = await ref.watch(authUserProvider.future);
+      if (user == null) return const [];
+      return ref.watch(detectionsRepositoryProvider).list(status);
+    });

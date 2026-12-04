@@ -340,4 +340,17 @@ const _known = <String, DataFailure>{
     DataFailureCode.validation,
     'One of the fields is too long.',
   ),
+  // Detected transactions. Keep these last: shorter codes would otherwise match inside longer ones above.
+  'FEATURE_DISABLED': DataFailure(
+    DataFailureCode.conflict,
+    'This feature is not available yet.',
+  ),
+  'ALREADY_DECIDED': DataFailure(
+    DataFailureCode.conflict,
+    'You have already decided on that.',
+  ),
+  'NOT_FOUND': DataFailure(
+    DataFailureCode.notFound,
+    'That could not be found.',
+  ),
 };

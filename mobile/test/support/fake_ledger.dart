@@ -6,6 +6,7 @@ import 'package:finpilot/core/errors/data_failure.dart';
 import 'package:finpilot/features/accounts/domain/account.dart';
 import 'package:finpilot/features/ai/domain/ai_suggestion.dart';
 import 'package:finpilot/features/ai/domain/weekly_review.dart';
+import 'package:finpilot/features/detections/domain/detected_transaction.dart';
 import 'package:finpilot/features/accounts/domain/accounts_repository.dart';
 import 'package:finpilot/features/bills/domain/recurring.dart';
 import 'package:finpilot/features/debts/domain/debt.dart';
@@ -2407,6 +2408,73 @@ class _FakeEntry {
 /// Suggests categories the way the server does (from earlier categorised entries with the same description) but
 /// reads the fake ledger, and applies an approved category through the same fake used for manual changes.
 /// Tests can also add suggestions directly.
+class FakeDetectionsRepository implements DetectionsRepository {
+  final List<DetectedTransaction> items = [];
+  bool failList = false;
+  bool failConfirm = false;
+  final List<({String id, String operationId, String accountId})> confirmed =
+      [];
+  final List<String> dismissed = [];
+
+  void add({
+    required int amount,
+    String? counterparty = 'Market',
+    bool incoming = false,
+    DetectionStatus status = DetectionStatus.pending,
+  }) => items.add(
+    DetectedTransaction(
+      id: 'det-${items.length + 1}',
+      amount: Money(amount),
+      isIncoming: incoming,
+      counterparty: counterparty,
+      detectedAt: DateTime(2026, 12, 2, 10),
+      status: status,
+    ),
+  );
+
+  void _set(String id, DetectionStatus status) {
+    final i = items.indexWhere((x) => x.id == id);
+    final o = items[i];
+    items[i] = DetectedTransaction(
+      id: o.id,
+      amount: o.amount,
+      isIncoming: o.isIncoming,
+      counterparty: o.counterparty,
+      detectedAt: o.detectedAt,
+      status: status,
+    );
+  }
+
+  @override
+  Future<List<DetectedTransaction>> list(DetectionStatus status) async {
+    if (failList) throw const DataFailure(DataFailureCode.network, 'Offline.');
+    return [
+      for (final x in items)
+        if (x.status == status) x,
+    ];
+  }
+
+  @override
+  Future<void> confirm({
+    required String id,
+    required String operationId,
+    required String accountId,
+    String? categoryId,
+  }) async {
+    if (failConfirm) {
+      throw const DataFailure(DataFailureCode.network, 'Offline.');
+    }
+    confirmed.add((id: id, operationId: operationId, accountId: accountId));
+    _set(id, DetectionStatus.confirmed);
+  }
+
+  @override
+  Future<void> dismiss(String id) async {
+    dismissed.add(id);
+    _set(id, DetectionStatus.dismissed);
+  }
+}
+
 class FakeAiRepository implements AiRepository {
   FakeAiRepository(this.ledger);
 
@@ -2721,6 +2789,8 @@ class LedgerFixture {
     debts = FakeDebtsRepository(ledger);
     ai = FakeAiRepository(ledger);
   }
+
+  final detections = FakeDetectionsRepository();
 
   final ledger = FakeLedger();
   late final FakeAccountsRepository accounts;

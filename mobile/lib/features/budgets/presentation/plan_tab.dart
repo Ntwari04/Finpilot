@@ -7,6 +7,8 @@ import '../../../app/router_redirect.dart';
 import '../../../shared/money/money.dart';
 import '../../bills/presentation/bills_providers.dart';
 import '../../debts/presentation/debts_providers.dart';
+import '../../detections/domain/detected_transaction.dart';
+import '../../detections/presentation/detections_providers.dart';
 import '../../goals/presentation/goals_providers.dart';
 import '../../profile/presentation/profile_providers.dart';
 import '../../transactions/domain/ledger.dart';
@@ -130,6 +132,7 @@ class _PlanBody extends ConsumerWidget {
         const _ReportsCard(),
         const SizedBox(height: 8),
         const _AiCard(),
+        const _DetectedCard(),
         const SizedBox(height: 16),
         Semantics(
           header: true,
@@ -259,6 +262,37 @@ class _AiCard extends StatelessWidget {
         ),
         trailing: const Icon(Icons.chevron_right),
         onTap: () => context.push(Routes.aiManager),
+      ),
+    );
+  }
+}
+
+/// Shown only when something detected on the phone is waiting. While the feature is off nothing is ever waiting,
+/// so nothing appears.
+class _DetectedCard extends ConsumerWidget {
+  const _DetectedCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final waiting = ref
+        .watch(detectedProvider(DetectionStatus.pending))
+        .asData
+        ?.value;
+    if (waiting == null || waiting.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Card(
+        child: ListTile(
+          leading: const Icon(Icons.sms_outlined),
+          title: const Text('Detected transactions'),
+          subtitle: Text(
+            waiting.length == 1
+                ? '1 is waiting for you. It is not in your balance yet.'
+                : '${waiting.length} are waiting for you. They are not in your balances yet.',
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => context.push(Routes.detected),
+        ),
       ),
     );
   }
