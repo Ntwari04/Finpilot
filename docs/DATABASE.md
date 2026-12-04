@@ -256,7 +256,7 @@ A notification is a durable **record**; it is the source of truth. A push messag
 - **Preferences** (`notification_preferences`, defaults when never saved): bills, debts and goals on or off; lead time 0 to 14 days (default 3); quiet hours (off by default, 21:00 to 07:00 when switched on) as local times in the profile's time zone, which may run past midnight and may not start and end at the same time.
 - **Quiet hours** do not hide a record from the in-app inbox; they only move `push_after` to the end of the quiet period (the end itself is not quiet, the start is).
 - Everything is per person; generating, reading and marking read touch only the caller's rows. While account deletion is pending nothing is generated and nothing can be changed (reading works). Purging an account removes records and preferences.
-- **Not done yet:** budget-threshold reminders, income reminders, the weekly review (Phase 6 with the AI Manager), a retention limit on old records.
+- **Not done yet:** a retention limit on old records.
 
 ## Reports and drill-down
 - **Same rules as the budget.** A month is judged in the profile's time zone (default Africa/Kigali). Income and interest are income; expenses and fees are spending; a refund takes money off spending; transfers between own accounts and reconciliation adjustments are neither. A reversal counts in the month, and the category, of the entry it reverses, so reversing last month's expense corrects last month. The category shown is the current one (the category history is honoured).

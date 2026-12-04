@@ -130,6 +130,26 @@ class _SettingsState extends ConsumerState<_Settings> {
               ? null
               : (v) => setState(() => _p = _p.copyWith(goalsEnabled: v)),
         ),
+        SwitchListTile(
+          title: const Text('Budgets'),
+          subtitle: const Text(
+            'When a category has used 80% of its plan, and when it goes over',
+          ),
+          value: _p.budgetsEnabled,
+          onChanged: locked
+              ? null
+              : (v) => setState(() => _p = _p.copyWith(budgetsEnabled: v)),
+        ),
+        SwitchListTile(
+          title: const Text('Expected income'),
+          subtitle: const Text(
+            'When regular income is due. It is a forecast, not money received',
+          ),
+          value: _p.incomeEnabled,
+          onChanged: locked
+              ? null
+              : (v) => setState(() => _p = _p.copyWith(incomeEnabled: v)),
+        ),
         const SizedBox(height: 8),
         DropdownButtonFormField<int>(
           initialValue: _p.leadDays,

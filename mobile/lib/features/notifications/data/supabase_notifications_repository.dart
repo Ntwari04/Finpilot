@@ -52,6 +52,8 @@ class SupabaseNotificationsRepository implements NotificationsRepository {
         'p_bills_enabled': p.billsEnabled,
         'p_debts_enabled': p.debtsEnabled,
         'p_goals_enabled': p.goalsEnabled,
+        'p_budgets_enabled': p.budgetsEnabled,
+        'p_income_enabled': p.incomeEnabled,
         'p_lead_days': p.leadDays,
         'p_quiet_hours_enabled': p.quietHoursEnabled,
         'p_quiet_start': p.quietStart,

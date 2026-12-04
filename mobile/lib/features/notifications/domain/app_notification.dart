@@ -4,7 +4,10 @@ enum NotificationKind {
   billDue('bill_due'),
   billOverdue('bill_overdue'),
   debtDue('debt_due'),
-  goalDue('goal_due');
+  goalDue('goal_due'),
+  budgetWarning('budget_warning'),
+  budgetOver('budget_over'),
+  incomeDue('income_due');
 
   const NotificationKind(this.dbValue);
 
@@ -33,7 +36,7 @@ class AppNotification {
   final String title;
   final String body;
 
-  /// `recurring_occurrence`, `debt` or `savings_goal`.
+  /// `recurring_occurrence`, `debt`, `savings_goal` or `budget_allocation`.
   final String entityType;
   final String entityId;
   final DateTime? dueOn;
@@ -79,6 +82,8 @@ class NotificationPreferences {
     this.billsEnabled = true,
     this.debtsEnabled = true,
     this.goalsEnabled = true,
+    this.budgetsEnabled = true,
+    this.incomeEnabled = true,
     this.leadDays = 3,
     this.quietHoursEnabled = false,
     this.quietStart = '21:00',
@@ -88,6 +93,8 @@ class NotificationPreferences {
   final bool billsEnabled;
   final bool debtsEnabled;
   final bool goalsEnabled;
+  final bool budgetsEnabled;
+  final bool incomeEnabled;
   final int leadDays;
   final bool quietHoursEnabled;
   final String quietStart;
@@ -97,6 +104,8 @@ class NotificationPreferences {
     bool? billsEnabled,
     bool? debtsEnabled,
     bool? goalsEnabled,
+    bool? budgetsEnabled,
+    bool? incomeEnabled,
     int? leadDays,
     bool? quietHoursEnabled,
     String? quietStart,
@@ -105,6 +114,8 @@ class NotificationPreferences {
     billsEnabled: billsEnabled ?? this.billsEnabled,
     debtsEnabled: debtsEnabled ?? this.debtsEnabled,
     goalsEnabled: goalsEnabled ?? this.goalsEnabled,
+    budgetsEnabled: budgetsEnabled ?? this.budgetsEnabled,
+    incomeEnabled: incomeEnabled ?? this.incomeEnabled,
     leadDays: leadDays ?? this.leadDays,
     quietHoursEnabled: quietHoursEnabled ?? this.quietHoursEnabled,
     quietStart: quietStart ?? this.quietStart,
@@ -116,6 +127,8 @@ class NotificationPreferences {
         billsEnabled: json['bills_enabled'] as bool? ?? true,
         debtsEnabled: json['debts_enabled'] as bool? ?? true,
         goalsEnabled: json['goals_enabled'] as bool? ?? true,
+        budgetsEnabled: json['budgets_enabled'] as bool? ?? true,
+        incomeEnabled: json['income_enabled'] as bool? ?? true,
         leadDays: (json['lead_days'] as num?)?.toInt() ?? 3,
         quietHoursEnabled: json['quiet_hours_enabled'] as bool? ?? false,
         quietStart: (json['quiet_start'] as String?) ?? '21:00',

@@ -5,11 +5,11 @@ Status at 2026-12-03. "Automated" means it runs in `supabase test db`, `flutter 
 ## Layers
 | Layer | What | How to run | Last result |
 |---|---|---|---|
-| Database (pgTAP) | rules, refusals, isolation, privileges, every function | `npx supabase test db` | 17 files, 1378 tests pass |
+| Database (pgTAP) | rules, refusals, isolation, privileges, every function | `npx supabase test db` | 18 files, 1431 tests pass |
 | Concurrency | same operation 12 ways in parallel, transfers, posting during reconciliation | `bash supabase/tests/concurrency.sh` (needs psql and `DATABASE_URL`) | pass |
 | Backup and restore | dump, restore to a scratch database, compare rows and balances, RLS intact | `bash scripts/backup-restore-drill.sh` | pass (local stack only) |
 | Load | many people posting and reading at once | `bash scripts/load-check.sh` | 10 clients: 0 failures, ~740 posts/s, reads ~126 tx/s (local, not a hosted-plan figure) |
-| App unit and widget | screens, flows, error mapping, read-only mode, offline queue | `flutter test` in `mobile/` | 525 pass |
+| App unit and widget | screens, flows, error mapping, read-only mode, offline queue | `flutter test` in `mobile/` | 528 pass |
 | App integration | the real repositories against the local database | `flutter test integration_test` with the local stack up | 140 pass |
 | Push sender logic | message shape, FCM error classification, service-account JWT | `node --test supabase/functions/send-push/fcm.test.ts` | 8 pass |
 | Static | analysis | `flutter analyze` | clean |

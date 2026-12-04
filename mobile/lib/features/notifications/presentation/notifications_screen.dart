@@ -43,6 +43,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         context.push(Routes.debt(n.entityId));
       case 'savings_goal':
         context.push(Routes.goal(n.entityId));
+      case 'budget_allocation':
+        context.push(Routes.reports);
       default:
         context.push(Routes.bills);
     }
@@ -139,6 +141,9 @@ IconData _icon(NotificationKind kind) => switch (kind) {
   NotificationKind.billOverdue => Icons.warning_amber_outlined,
   NotificationKind.debtDue => Icons.account_balance_outlined,
   NotificationKind.goalDue => Icons.savings_outlined,
+  NotificationKind.budgetWarning => Icons.pie_chart_outline,
+  NotificationKind.budgetOver => Icons.pie_chart,
+  NotificationKind.incomeDue => Icons.south_west,
 };
 
 class _NotificationTile extends StatelessWidget {
@@ -160,6 +165,9 @@ class _NotificationTile extends StatelessWidget {
             NotificationKind.billOverdue => 'Overdue bill',
             NotificationKind.debtDue => 'Debt',
             NotificationKind.goalDue => 'Savings goal',
+            NotificationKind.budgetWarning => 'Budget nearly used',
+            NotificationKind.budgetOver => 'Budget over',
+            NotificationKind.incomeDue => 'Expected income',
           },
         ),
         title: Text(

@@ -175,6 +175,55 @@ void main() {
     expect(find.text('Set money aside'), findsOneWidget);
   });
 
+  testWidgets('opening a budget reminder shows the reports', (tester) async {
+    await _start(
+      tester,
+      seed: (f) => f.notifications.add(
+        title: 'Food is over its plan',
+        body: 'RWF 500 over the RWF 10,000 assigned this month.',
+        kind: NotificationKind.budgetOver,
+        entityType: 'budget_allocation',
+        entityId: 'alloc-1',
+      ),
+    );
+    await tester.tap(find.text('Food is over its plan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Reports'), findsWidgets);
+    expect(find.text('Food is over its plan'), findsNothing);
+  });
+
+  testWidgets('an expected-income reminder says it is a forecast', (
+    tester,
+  ) async {
+    await _start(
+      tester,
+      seed: (f) => f.notifications.add(
+        title: 'Salary is expected in 2 days',
+        body:
+            'Expected RWF 300,000 on 6 Dec 2026. This is a forecast, not money received.',
+        kind: NotificationKind.incomeDue,
+      ),
+    );
+    expect(find.textContaining('forecast, not money received'), findsOneWidget);
+  });
+
+  testWidgets('budget and income reminders can be switched off and are saved', (
+    tester,
+  ) async {
+    final f = await _start(tester);
+    await tester.tap(find.byTooltip('Reminder settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(SwitchListTile, 'Budgets'));
+    await tester.tap(find.widgetWithText(SwitchListTile, 'Expected income'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save settings'));
+    await tester.pumpAndSettle();
+    final saved = f.notifications.savedPreferences.single;
+    expect(saved.budgetsEnabled, isFalse);
+    expect(saved.incomeEnabled, isFalse);
+    expect(saved.billsEnabled, isTrue);
+  });
+
   testWidgets('mark all as read clears the unread count', (tester) async {
     final f = await _start(
       tester,

@@ -3541,6 +3541,121 @@ void main() {
     });
   });
 
+  group('budget and income reminders against the real database', () {
+    final b = _Session('budget-reminders');
+    late Account wallet;
+    late Category food;
+    late Category salary;
+    final kigali = DateTime.now().toUtc().add(const Duration(hours: 2));
+    final month = DateTime(kigali.year, kigali.month);
+
+    test(
+      'a budget at 80% and then over its plan each get one reminder',
+      () async {
+        await b.auth.signUp(
+          email: b.email,
+          password: _password,
+          fullName: 'Budget Reminders',
+        );
+        await b.profile.completeOnboarding();
+        await b.accounts.create(
+          name: 'Wallet',
+          type: AccountType.cash,
+          openingBalance: const Money(0),
+        );
+        wallet = await b.account('Wallet');
+        final cats = await b.tx.categories();
+        food = cats.firstWhere((x) => x.kind == CategoryKind.expense);
+        salary = cats.firstWhere((x) => x.kind == CategoryKind.income);
+        await _post(
+          b,
+          wallet,
+          100000,
+          TransactionType.income,
+          categoryId: salary.id,
+        );
+        await b.budgets.setAllocation(
+          month: month,
+          categoryId: food.id,
+          amount: const Money(50000),
+        );
+        await _post(
+          b,
+          wallet,
+          39000,
+          TransactionType.expense,
+          categoryId: food.id,
+        );
+        expect(await b.notifications.generate(), 0);
+
+        await _post(
+          b,
+          wallet,
+          1000,
+          TransactionType.expense,
+          categoryId: food.id,
+        );
+        expect(await b.notifications.generate(), 1);
+        expect(await b.notifications.generate(), 0);
+        var titles = (await b.notifications.inbox()).items.map((n) => n.title);
+        expect(titles.single, endsWith('has used 80% of its plan'));
+
+        await _post(
+          b,
+          wallet,
+          10001,
+          TransactionType.expense,
+          categoryId: food.id,
+        );
+        expect(await b.notifications.generate(), 1);
+        titles = (await b.notifications.inbox()).items.map((n) => n.title);
+        expect(titles, contains(endsWith('is over its plan')));
+      },
+    );
+
+    test(
+      'an expected income gets a forecast reminder, not a receipt',
+      () async {
+        await b.recurring.create(
+          kind: RecurringKind.income,
+          name: 'Consulting',
+          amount: const Money(70000),
+          frequency: RecurringFrequency.monthly,
+          startDate: DateTime(kigali.year, kigali.month, kigali.day + 2),
+          categoryId: salary.id,
+        );
+        expect(await b.notifications.generate(), 1);
+        final n = (await b.notifications.inbox()).items.firstWhere(
+          (x) => x.kind == NotificationKind.incomeDue,
+        );
+        expect(n.title, 'Consulting is expected in 2 days');
+        expect(n.body, contains('forecast, not money received'));
+        expect((await b.budgets.status(month)).receivedIncome.amount, 100000);
+      },
+    );
+
+    test('the budget and income switches stop new reminders', () async {
+      var prefs = await b.notifications.preferences();
+      expect(prefs.budgetsEnabled, isTrue);
+      expect(prefs.incomeEnabled, isTrue);
+      await b.notifications.savePreferences(
+        prefs.copyWith(budgetsEnabled: false, incomeEnabled: false),
+      );
+      prefs = await b.notifications.preferences();
+      expect(prefs.budgetsEnabled, isFalse);
+      expect(prefs.incomeEnabled, isFalse);
+      await b.recurring.create(
+        kind: RecurringKind.income,
+        name: 'Gift',
+        amount: const Money(5000),
+        frequency: RecurringFrequency.monthly,
+        startDate: DateTime(kigali.year, kigali.month, kigali.day + 1),
+        categoryId: salary.id,
+      );
+      expect(await b.notifications.generate(), 0);
+    });
+  });
+
   group('reports against the real database', () {
     final g = _Session('reports');
     late Account bank;
