@@ -5,3 +5,7 @@ supabase/.temp/
 supabase/.branches/
 *.log
 .DS_Store
+
+# Hosted project build settings (public values, but kept out of the repository on purpose)
+mobile/hosted.defines.json
+hosted.defines.json

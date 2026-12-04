@@ -107,3 +107,10 @@ Screens depend on repository interfaces, never on Supabase directly; `main()` wi
 - **The weekly review separates fact from forecast.** From the AI Manager, the Weekly review shows the latest finished week (arrows move to earlier weeks, and never past the latest finished one). Each sentence comes from the database and is tagged Recorded (it is in your accounts), Forecast (scheduled or expected, not money received or paid), Check (something that may be a mistake, such as the same expense entered twice) or Limited data (for example few entries were recorded, so the review may be incomplete), and says how many entries, bills, debts or categories it is based on. Limits come first, then what happened, what is worth checking, and what is coming up; some findings link to the suggestions, bills, debts or reports. It only reads.
 - **Schedules can be changed without rewriting history.** Editing says that only due dates still ahead change. Pause and Resume are one tap; Cancel asks first and says it is final. A due date that has a payment cannot be skipped, and a payment is undone by reversing its entry in Activity.
 - **What the schedules expect this month** appears on the Plan tab as a forecast ("not money received") and as a one-tap suggestion in the planning dialog; it never changes received income.
+
+## Building against the hosted project
+Put the project URL and the **publishable** key in `mobile/hosted.defines.json` (git-ignored; never a service-role or secret key, the app refuses to start with one):
+```json
+{ "SUPABASE_URL": "https://<ref>.supabase.co", "SUPABASE_ANON_KEY": "sb_publishable_..." }
+```
+then `flutter build apk --release --dart-define-from-file=hosted.defines.json` (or `flutter run --dart-define-from-file=hosted.defines.json`). Release signing is not set up yet (see `docs/HOSTED_SETUP.md`).

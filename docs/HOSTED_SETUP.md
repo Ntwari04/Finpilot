@@ -87,3 +87,6 @@ Run the same checks the local audit does, from the SQL editor, and compare: ever
 | Restore drill (duration) | | |
 
 Other values set on 2026-12-04: minimum password length 10 (was 6); Site URL `https://finpilot.example` (placeholder, was `http://localhost:3000`); no redirect URLs; `pg_cron` and `pg_net` enabled; rate limits left at the defaults.
+
+## App configuration (done 2026-12-04)
+Project URL `https://ybtvlwirsqbswirmtffz.supabase.co` and the publishable key are kept in `mobile/hosted.defines.json` (git-ignored) and used with `--dart-define-from-file`; see `mobile/README.md`. Checked from outside with the publishable key: the key is accepted, sign-up requires email confirmation, only email sign-in is enabled, and a signed-out caller is refused (`permission denied`) on a table read and on a function call. Not done: a full sign-up and sign-in on the hosted project (confirmation emails need SMTP set up first), and a release build (needs a signing key).
