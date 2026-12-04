@@ -2,7 +2,9 @@
 
 Do these in order. Each step ends with a check; do not move on until it passes. Steps marked **you** need your own login, secrets or the dashboard; steps marked **me** I can do once you tell me the previous step is done. Never paste a password, access token or key into chat: type it into your own terminal or the dashboard.
 
-Status 2026-12-04: nothing here has been done yet. Everything below was tested only against the local stack.
+Status 2026-12-04: steps 1 to 3 done. Project `Finpilot` (ref `ybtvlwirsqbswirmtffz`, region eu-central-1) created, linked, and migrations 001 to 024 applied. Checked read-only on the hosted database and compared with the local one: 24 migrations recorded, 27 public tables all with row level security, `sms_detection` flag false, 0 functions callable by signed-out users, 0 trigger functions callable by signed-in users, and the 53 functions callable by signed-in users have the same name checksum as local. Not done: steps 4 to 8 (dashboard settings, backups, purge schedule, app configuration, restore drill). The pgTAP suite itself cannot run on the hosted project; these catalog checks are the substitute.
+
+Note on the CLI (version 5.x): `db push` and `db query` default to the local stack; pass `--remote`. In an agent run, changing commands need `--yes` (only after you have asked for them) and read-only queries use `--read-only`.
 
 ## 1. Create the project (you)
 1. supabase.com, New project. Name `finpilot`. Pick the region closest to Rwanda (for example `eu-central` or `eu-west`; there is no African region). Choose a strong database password and keep it in your password manager. Plan: Pro or above if you want daily backups and point-in-time recovery (Free has neither).
