@@ -52,7 +52,9 @@ Verified on the device with a new person (Bob): account and three "Taxi" expense
 ### Eighth pass (2026-12-04)
 Verified on the device as Bob: a bill due today (Internet, RWF 25,000) appears in "Coming up" on the overview and, after a pull-to-refresh on the Reminders screen (and again after a cold start), as one reminder "Internet is due today", with a "1" badge on the bell; reopening the app did not duplicate it (one row in the database); "Mark all as read" sets it read in the database and the badge goes away; the reminder settings screen lists bills, debt payments, goal dates, lead days and quiet hours and says push is not set up; sign out and sign in again restores the same data, and the read state persists.
 Observation: a reminder for a bill added a moment ago only appears after a refresh or the next app start, not the instant the Reminders screen is opened. Not a defect by the design in RUNBOOK (reminders are created when the app opens or refreshes), but worth knowing when people expect it immediately.
-Not covered: TalkBack spoken output, signing back in as the first person, changing reminder settings and seeing them take effect, a real phone on a real network.
+### Ninth pass (2026-12-04)
+Verified on the device: **reminder preferences take effect**. With Bills switched off and saved (stored in `notification_preferences`), a new bill due today (Water, RWF 8,000) produced no reminder after a refresh (still one reminder in the database). Switching Bills back on and saving, then refreshing, created "Water is due today" alongside the earlier Internet one (two rows, no duplicates).
+Not covered: TalkBack spoken output, signing back in as the first person, a real phone on a real network.
 
 ## Release-blocking checks (TDS section 15)
 | # | Check | Status | Evidence |
