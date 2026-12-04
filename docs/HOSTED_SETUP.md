@@ -83,7 +83,7 @@ Run the same checks the local audit does, from the SQL editor, and compare: ever
 | CAPTCHA | Off for now; decide before public launch | 2026-12-04 |
 | SMTP provider | None yet (built-in sender, heavily limited) | 2026-12-04 |
 | Backups / PITR | Not available on Free; move to Pro before real money | 2026-12-04 |
-| Purge job scheduled | | |
+| Purge job scheduled | Yes: `finpilot-purge-deleted-accounts`, 02:00 UTC daily, active (first run result still to check in `cron.job_run_details`) | 2026-12-04 |
 | Restore drill (duration) | | |
 
 Other values set on 2026-12-04: minimum password length 10 (was 6); Site URL `https://finpilot.example` (placeholder, was `http://localhost:3000`); no redirect URLs; `pg_cron` and `pg_net` enabled; rate limits left at the defaults.
