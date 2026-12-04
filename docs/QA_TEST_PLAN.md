@@ -54,7 +54,9 @@ Verified on the device as Bob: a bill due today (Internet, RWF 25,000) appears i
 Observation: a reminder for a bill added a moment ago only appears after a refresh or the next app start, not the instant the Reminders screen is opened. Not a defect by the design in RUNBOOK (reminders are created when the app opens or refreshes), but worth knowing when people expect it immediately.
 ### Ninth pass (2026-12-04)
 Verified on the device: **reminder preferences take effect**. With Bills switched off and saved (stored in `notification_preferences`), a new bill due today (Water, RWF 8,000) produced no reminder after a refresh (still one reminder in the database). Switching Bills back on and saving, then refreshing, created "Water is due today" alongside the earlier Internet one (two rows, no duplicates).
-Not covered: TalkBack spoken output, signing back in as the first person, a real phone on a real network.
+### Tenth pass (2026-12-04)
+Verified on the device: **signing back in as the first person** (Aline, local test account whose password was reset in the local database for this check) after the second person used the phone: her balance (RWF 177,500, archived account excluded), goals and debts are intact, and none of the second person's bills or reminders appear. **Sign-out with an unsent entry**: offline, an entry showed "Not sent yet"; Sign out asked "Sign out and delete unsent entries?" with "Stay signed in" as the safe choice; staying signed in and reconnecting sent the entry exactly once (one row in the database).
+Not covered: TalkBack spoken output, a real phone on a real network.
 
 ## Release-blocking checks (TDS section 15)
 | # | Check | Status | Evidence |
