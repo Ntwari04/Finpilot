@@ -5,7 +5,7 @@ Status at 2026-12-03. "Automated" means it runs in `supabase test db`, `flutter 
 ## Layers
 | Layer | What | How to run | Last result |
 |---|---|---|---|
-| Database (pgTAP) | rules, refusals, isolation, privileges, every function | `npx supabase test db` | 18 files, 1431 tests pass |
+| Database (pgTAP) | rules, refusals, isolation, privileges, every function | `npx supabase test db` | 19 files, 1487 tests pass |
 | Concurrency | same operation 12 ways in parallel, transfers, posting during reconciliation | `bash supabase/tests/concurrency.sh` (needs psql and `DATABASE_URL`) | pass |
 | Backup and restore | dump, restore to a scratch database, compare rows and balances, RLS intact | `bash scripts/backup-restore-drill.sh` | pass (local stack only) |
 | Load | many people posting and reading at once | `bash scripts/load-check.sh` | 10 clients: 0 failures, ~740 posts/s, reads ~126 tx/s (local, not a hosted-plan figure) |
@@ -67,7 +67,7 @@ Not covered: TalkBack spoken output, a real phone on a real network.
 | 1 | User A cannot read or write user B's data, in tables or functions | Automated | `016_security_audit` (every table, every user-owned feature seeded), each feature's pgTAP refusals, integration tests |
 | 2 | A transfer creates both entries or neither, under concurrency | Automated | `concurrency.sh`, transfer pgTAP |
 | 3 | CSV, webhook and offline replays never double post | Automated for CSV and offline/operation-id replays; **webhook intake does not exist yet** | `007_csv_import`, `concurrency.sh`, load check duplicate query |
-| 4 | Pending SMS cannot affect balances | N/A today: SMS detection is not built. The ledger rejects non-confirmed sources (`SOURCE_NOT_ALLOWED`) and AI suggestions never change entries without approval | pgTAP; must be re-tested when the SMS track starts |
+| 4 | Pending SMS cannot affect balances | Database side built (migration 024, flag off): a pending detected item is in its own table; balance, budget, report, reconciliation preview, weekly review, entries and reminders are identical before and after pending items arrive; only confirming posts one ordinary manual entry; the ledger still rejects `sms` as a source. The phone side (reading SMS) is not built | pgTAP `019_detected_transactions.test.sql` (56 checks, mutation-checked); re-test with the Android reader |
 | 5 | Reconciliation adjustments are linked to a run and reproducible | Automated | `reconciliation` pgTAP, preview/confirm tests |
 
 ## Functional areas (each has pgTAP, widget and integration coverage)
@@ -87,6 +87,6 @@ Accounts and ledger, transfers and reversals, reconciliation (preview, confirm, 
 3. **Load on the hosted plan**: the local figures only catch regressions.
 4. **Usability testing with real people** in Rwanda (language, Kinyarwanda/French, mobile-money terminology, low-literacy flows). The app is English only today.
 5. **Accessibility audit** beyond widget semantics.
-6. **Push delivery to a real phone** (database, sender logic and app switch are tested; Firebase and the hosted scheduler are not set up, see `PUSH.md`), **model layer** (logic and validator tested with a fake provider; never run against OpenAI), **SMS detection**, **provider integrations**: not built; each needs its own acceptance gate listed in `ACTION_PLAN.md`.
+6. **Push delivery to a real phone** (database, sender logic and app switch are tested; Firebase and the hosted scheduler are not set up, see `PUSH.md`), **model layer** (logic and validator tested with a fake provider; never run against OpenAI), **SMS detection** (database side only), **provider integrations**: not built; each needs its own acceptance gate listed in `ACTION_PLAN.md`.
 7. **External security review** (`SECURITY.md`).
 8. **Store readiness**: listing, privacy policy and data safety form, content rating, signing keys, release track, support contact.
