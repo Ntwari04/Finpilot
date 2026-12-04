@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
@@ -32,7 +33,9 @@ import 'features/budgets/presentation/budget_providers.dart';
 import 'features/imports/data/supabase_import_repository.dart';
 import 'features/imports/presentation/import_providers.dart';
 import 'features/profile/data/supabase_profile_repository.dart';
+import 'features/push/data/firebase_push_service.dart';
 import 'features/push/data/supabase_push_repository.dart';
+import 'features/push/domain/push.dart';
 import 'features/push/presentation/push_providers.dart';
 import 'features/reconciliation/data/supabase_reconciliation_repository.dart';
 import 'features/reconciliation/presentation/reconciliation_providers.dart';
@@ -67,6 +70,16 @@ Future<void> main() async {
     directory: Directory('${supportDir.path}${Platform.pathSeparator}outbox'),
     keys: SecureOutboxKeyStore(),
   );
+
+  // Push needs the Firebase client config. A build without it (no google-services.json) simply has no push, and the
+  // settings screen says so; nothing else changes.
+  PushService pushService = const NoPushService();
+  try {
+    await Firebase.initializeApp();
+    pushService = FirebasePushService();
+  } catch (_) {
+    // Stay with NoPushService.
+  }
 
   runApp(
     ProviderScope(
@@ -115,7 +128,7 @@ Future<void> main() async {
           SupabasePushRepository(client),
         ),
         pushChoiceStoreProvider.overrideWithValue(SecurePushChoiceStore()),
-        // pushServiceProvider is overridden here with the Firebase implementation once a Firebase project exists (docs/PUSH.md).
+        pushServiceProvider.overrideWithValue(pushService),
         outboxStoreProvider.overrideWithValue(outboxStore),
         connectivityMonitorProvider.overrideWithValue(
           ConnectivityPlusMonitor(),

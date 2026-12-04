@@ -1,6 +1,6 @@
 # Push delivery
 
-Status at 2026-12-03: **built and tested up to the Firebase boundary; not yet run against a real Firebase project or phone.** A push message is only a copy of an in-app reminder. The reminder record in the database is the source of truth; if push never arrives, the inbox is still right.
+Status at 2026-12-04: **the Firebase client is in the app and a real push has been delivered to an emulator through the real Firebase project (finpilot-cfc18), with the sender running locally against the local database.** Not yet done: `send-push` deployed on the hosted project, the 5-minute schedule, and a test on a real phone. A push message is only a copy of an in-app reminder. The reminder record in the database is the source of truth; if push never arrives, the inbox is still right.
 
 ## How it works
 ```
@@ -27,7 +27,10 @@ Rules enforced in the database (`022_push_delivery.sql`, `017_push_delivery.test
 | Tables, client and sender functions | `supabase/migrations/022_push_delivery.sql` | pgTAP, mutation-checked |
 | Sender | `supabase/functions/send-push/` (`index.ts`, `fcm.ts`) | logic unit-tested with `node --test supabase/functions/send-push/fcm.test.ts` (message shape, error classification, RS256 JWT signature); **the HTTP calls are not run** |
 | App: switch in Reminder settings, register/unregister, token refresh, sign-in sync, sign-out release | `mobile/lib/features/push/` | 14 widget tests, 3 integration tests |
-| Real FCM client in the app | **not added** | needs your Firebase project |
+| Real FCM client in the app | `mobile/lib/features/push/data/firebase_push_service.dart`, Gradle plugin, `POST_NOTIFICATIONS` permission | emulator, 2026-12-04: the Reminder settings switch appears, Android 13 permission prompt shows when the switch is turned on, a real FCM token (142 characters) registers; with the sender served locally, a bill due in 2 days produced `created 1, claimed 1, sent 1, failed 0` and the notification "A bill is coming up / Open FinPilot to see the details." arrived with the app in the background (no amounts or names). A message sent while the app is in the foreground is not shown as a system notification (the inbox shows it) |
+| Firebase project and client config | project `finpilot-cfc18`, Android app `rw.finpilot.finpilot`; `mobile/android/app/google-services.json` is **git-ignored** (public repository; download it again from Project settings if missing) | FCM API V1 enabled |
+| Secrets on the hosted Supabase project | `FCM_SERVICE_ACCOUNT`, `SEND_PUSH_SECRET` set 2026-12-04; the key file and secret live outside the repository in the user's home folder | not read back (names only) |
+| `firebase_messaging` 17 note | the app uses `getToken`, `onTokenRefresh`, `deleteToken` (deprecated in 17 in favour of `register()` / `onRegistered`, which give installation IDs); the sender targets classic FCM tokens, so they stay until both are changed together | works today |
 
 The app ships with `NoPushService`: the settings screen says "Push messages are not set up yet" instead of showing a switch that does nothing.
 

@@ -9,3 +9,6 @@ supabase/.branches/
 # Hosted project build settings (public values, but kept out of the repository on purpose)
 mobile/hosted.defines.json
 hosted.defines.json
+
+# Firebase client config (the repository is public; each developer downloads their own, see docs/PUSH.md)
+mobile/android/app/google-services.json
