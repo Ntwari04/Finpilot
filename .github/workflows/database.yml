@@ -37,8 +37,8 @@ jobs:
         with:
           node-version: "24"
 
-      - name: Push sender logic
-        run: node --test supabase/functions/send-push/fcm.test.ts
+      - name: Edge Function logic (push sender, review model layer)
+        run: node --test supabase/functions/send-push/fcm.test.ts supabase/functions/review-model/review.test.ts
 
       - name: Backup and restore drill
         run: bash scripts/backup-restore-drill.sh
