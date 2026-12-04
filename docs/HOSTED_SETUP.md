@@ -1,0 +1,85 @@
+# Hosted Supabase setup
+
+Do these in order. Each step ends with a check; do not move on until it passes. Steps marked **you** need your own login, secrets or the dashboard; steps marked **me** I can do once you tell me the previous step is done. Never paste a password, access token or key into chat: type it into your own terminal or the dashboard.
+
+Status 2026-12-04: nothing here has been done yet. Everything below was tested only against the local stack.
+
+## 1. Create the project (you)
+1. supabase.com, New project. Name `finpilot`. Pick the region closest to Rwanda (for example `eu-central` or `eu-west`; there is no African region). Choose a strong database password and keep it in your password manager. Plan: Pro or above if you want daily backups and point-in-time recovery (Free has neither).
+2. Note the **project reference** (the short id in the dashboard URL). It is not secret.
+3. Check: the project dashboard opens and shows "Healthy".
+
+## 2. Link your computer (you)
+In a terminal in the repository folder:
+```powershell
+npx supabase login
+npx supabase link --project-ref <your-project-ref>
+```
+`login` opens a browser; the token stays on your machine. `link` asks for the database password.
+Check: `npx supabase projects list` shows the project marked as linked.
+
+## 3. Apply the migrations (you run, me watching)
+First look at what would be applied:
+```powershell
+npx supabase db push --dry-run
+```
+Expect exactly `001` to `024`, in order, on an empty database. Then:
+```powershell
+npx supabase db push
+```
+Check (SQL editor in the dashboard):
+```sql
+select count(*) from supabase_migrations.schema_migrations;               -- 24
+select name, enabled from public.feature_flags;                           -- sms_detection | false
+select count(*) from pg_tables where schemaname = 'public' and not rowsecurity;  -- 0
+```
+`sms_detection` must stay `false`.
+
+## 4. Auth settings (you, dashboard: Authentication)
+These live in the dashboard, not in migrations. Record the value you set in the table at the end.
+- **Email confirmation: on.** The local config has it off for tests; the hosted project should require it.
+- **Site URL and redirect URLs:** set the real app link once there is one; remove `localhost` entries.
+- **Password rules:** minimum 8 characters or more; turn on **leaked-password protection** (Pro plan).
+- **Rate limits:** keep the defaults or lower them; never raise them to "fix" a problem.
+- **CAPTCHA** on sign-up and sign-in (Turnstile or hCaptcha): decide before launch.
+- **JWT expiry:** 3600 seconds (the default) is fine.
+- **Email sending:** the built-in sender is for testing only and is heavily limited. Set up your own SMTP (for example Resend, Postmark) before real users.
+
+## 5. Database settings (you, dashboard: Database / Settings)
+- **Backups:** confirm daily backups are listed. For point-in-time recovery turn on the add-on.
+- **Network restrictions:** if only the dashboard and Edge Functions need direct database access, restrict it.
+- **Extensions:** enable `pg_cron` and `pg_net` (Database, Extensions).
+
+## 6. Schedule the deletion purge (me, after step 5)
+I give you one SQL block to paste in the SQL editor:
+```sql
+select cron.schedule('finpilot-purge-deleted-accounts', '0 2 * * *', 'select public.purge_deleted_accounts()');
+```
+Check: `select jobname, schedule from cron.job;` lists it, and after the first night `select * from cron.job_run_details order by start_time desc limit 5;` shows a success.
+
+## 7. Point the app at the project (you give me two values)
+Dashboard, Project settings, API: the **Project URL** and the **publishable (anon) key**. Both are meant to be public in the app. Do **not** send the `service_role` key or the database password to me or anyone.
+I then add a release build configuration that uses them through `--dart-define`, so no key is stored in the repository.
+
+## 8. Restore drill on the hosted project (you, once before launch)
+Download a backup (or restore to a new project with PITR), check that the row counts and balances match, and record the date and how long it took in `RUNBOOK.md`.
+
+## 9. Then
+- Push delivery: `PUSH.md` steps 1 to 5.
+- Model layer: `supabase secrets set OPENAI_API_KEY=...` and `supabase functions deploy review-model`.
+
+## What I check after you finish step 3
+Run the same checks the local audit does, from the SQL editor, and compare: every table has row level security, `anon` has no table or function rights, the list of functions callable by signed-in users equals the allowlist in `supabase/tests/database/016_security_audit.test.sql`. I will give you the queries; you paste the results back (no secrets in them).
+
+## Record of settings (fill in)
+| Setting | Value | Date |
+|---|---|---|
+| Region | | |
+| Plan | | |
+| Email confirmation | | |
+| Leaked-password protection | | |
+| CAPTCHA | | |
+| SMTP provider | | |
+| Backups / PITR | | |
+| Purge job scheduled | | |
+| Restore drill (duration) | | |
