@@ -58,7 +58,7 @@ Verified on the device: **reminder preferences take effect**. With Bills switche
 Verified on the device: **signing back in as the first person** (Aline, local test account whose password was reset in the local database for this check) after the second person used the phone: her balance (RWF 177,500, archived account excluded), goals and debts are intact, and none of the second person's bills or reminders appear. **Sign-out with an unsent entry**: offline, an entry showed "Not sent yet"; Sign out asked "Sign out and delete unsent entries?" with "Stay signed in" as the safe choice; staying signed in and reconnecting sent the entry exactly once (one row in the database).
 ### Eleventh pass (2026-12-04)
 Verified on the device: **month navigation** on Plan: November (empty, "Nothing scheduled this month") and January 2027 (shows the monthly Rent as expected) both open without errors. **Activity paging** with 70 extra entries added through the posting function (page size 30): the list shows 30, ends with "Load older transactions", loads the next pages, and after the last page the button is gone with the oldest entry (the 1 December import) at the bottom. Entries were not counted one by one, so a duplicate or gap between pages is not ruled out by this check (the repository paging has widget and integration tests).
-Visual note: the floating "Add transaction" button partly covers the "Load older transactions" button; the left part is still tappable.
+Visual note (fixed): the floating "Add transaction" button partly covered "Load older transactions"; the list footer now leaves room below it.
 Not covered: TalkBack spoken output, a real phone on a real network.
 
 ## Release-blocking checks (TDS section 15)

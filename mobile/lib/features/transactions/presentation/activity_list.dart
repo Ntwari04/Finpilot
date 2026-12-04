@@ -119,8 +119,9 @@ class ActivityList extends ConsumerWidget {
                   ),
                 );
               }
+              // Extra room at the bottom so the floating button never covers the "load older" button.
               return Padding(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
                 child: Column(
                   children: [
                     if (state.loadMoreError != null)
