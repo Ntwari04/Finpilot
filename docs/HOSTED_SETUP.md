@@ -87,6 +87,8 @@ Run the same checks the local audit does, from the SQL editor, and compare: ever
 | Purge job scheduled | Yes: `finpilot-purge-deleted-accounts`, 02:00 UTC daily, active (first run result still to check in `cron.job_run_details`) | 2026-12-04 |
 | Restore drill (duration) | | |
 
+Personal-use decisions 2026-12-07: public sign-up is switched off (dashboard, Authentication, Sign In / Providers; checked from outside: the signup call returns 422 `signup_disabled`). The one account was created by hand in Authentication, Users, with Auto Confirm on, so no email service is needed for now. The dashboard shows exactly one user. Sign-in with it is not yet tested from outside (the password is not shared); test it in the app. If you ever open sign-up again, set up SMTP first.
+
 Other values set on 2026-12-04: minimum password length 10 (was 6); Site URL `https://finpilot.example` (placeholder, was `http://localhost:3000`); no redirect URLs; `pg_cron` and `pg_net` enabled; rate limits left at the defaults.
 
 ## App configuration (done 2026-12-04)
