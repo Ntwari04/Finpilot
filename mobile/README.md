@@ -111,6 +111,7 @@ Screens depend on repository interfaces, never on Supabase directly; `main()` wi
 ## Building against the hosted project
 Put the project URL and the **publishable** key in `mobile/hosted.defines.json` (git-ignored; never a service-role or secret key, the app refuses to start with one):
 ```json
-{ "SUPABASE_URL": "https://<ref>.supabase.co", "SUPABASE_ANON_KEY": "sb_publishable_..." }
+{ "SUPABASE_URL": "https://<ref>.supabase.co", "SUPABASE_ANON_KEY": "sb_publishable_...", "SIGNUP_OPEN": false }
 ```
+`SIGNUP_OPEN` (default true) only hides "Create an account" on the sign-in screen; use `false` when sign-up is closed on the project. The server decides who can sign up.
 then `flutter build apk --release --dart-define-from-file=hosted.defines.json` (or `flutter run --dart-define-from-file=hosted.defines.json`). Release signing is not set up yet (see `docs/HOSTED_SETUP.md`).

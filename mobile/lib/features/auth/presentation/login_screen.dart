@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/router_redirect.dart';
+import '../../../core/config/app_config.dart';
 import '../../../shared/validation/validators.dart';
 import '../domain/auth_repository.dart';
 import 'auth_providers.dart';
@@ -111,11 +112,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       )
                     : const Text('Sign in'),
               ),
-              const SizedBox(height: 12),
-              OutlinedButton(
-                onPressed: _busy ? null : () => context.push(Routes.register),
-                child: const Text('Create an account'),
-              ),
+              if (AppConfig.signupOpen) ...[
+                const SizedBox(height: 12),
+                OutlinedButton(
+                  onPressed: _busy ? null : () => context.push(Routes.register),
+                  child: const Text('Create an account'),
+                ),
+              ],
             ],
           ),
         ),

@@ -130,6 +130,11 @@ AuthFailure mapAuthError(Object error) {
           AuthFailureCode.weakPassword,
           'Choose a stronger password.',
         );
+      case 'signup_disabled':
+        return const AuthFailure(
+          AuthFailureCode.unknown,
+          'Sign-ups are closed. Use Sign in.',
+        );
     }
     if (error.statusCode == '429') {
       return const AuthFailure(

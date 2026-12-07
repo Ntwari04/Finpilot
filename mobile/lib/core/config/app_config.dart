@@ -19,6 +19,13 @@ class AppConfig {
   final String supabaseUrl;
   final String supabaseAnonKey;
 
+  /// Whether the sign-in screen offers "Create an account". Set `SIGNUP_OPEN=false` for a project where sign-up is
+  /// closed (the hosted personal project). It only hides the button; the server decides who may sign up.
+  static const bool signupOpen = bool.fromEnvironment(
+    'SIGNUP_OPEN',
+    defaultValue: true,
+  );
+
   /// Human-readable problems that stop the app from starting. Empty when the config is usable.
   List<String> get problems {
     final found = <String>[];
