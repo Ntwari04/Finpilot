@@ -46,6 +46,21 @@ The app ships with `NoPushService`: the settings screen says "Push messages are 
 4. **Schedule it** (`pg_cron` plus `pg_net`, or an external cron) to call the function every 5 minutes with the header `x-send-push-secret`. The same schedule fixes the open `pg_cron` item for the deletion purge in `SECURITY.md`.
 5. **Tell me when 1 to 4 are done.** Then I add the Firebase client to the app: `firebase_core` and `firebase_messaging`, the Google services Gradle plugin, a `FirebasePushService` implementing `PushService` (permission on Android 13+, token, refresh, delete), a `reminders` notification channel, and the override in `main()`. Then test on a real phone: register, receive during the day, held during quiet hours, not received after sign-out, token rotation, app killed.
 
+## iPhone (not built yet)
+Status: the database (`device_tokens.platform` accepts `ios`), the app (`Platform.isIOS` picks `ios` when registering) and the sender (an `apns` block with priority 10 and the default sound, covered by a test) are ready. The app has no `ios/` project, no Firebase iOS configuration and no Apple push key, and none of this has run on an iPhone. Installing on an iPhone also needs a Mac; Windows cannot build iOS apps.
+
+What you do (Apple side):
+1. **Apple Developer account** (paid, about 99 US dollars a year; approval can take a day or two). A free account can install on your own phone, but the install expires after 7 days and push does not work.
+2. **APNs key:** developer.apple.com, Certificates, Identifiers and Profiles, Keys, create a key with Apple Push Notifications service enabled, download the `.p8` file once (Apple shows it only once) and note the Key ID and Team ID. The `.p8` is a secret: keep it outside the repository.
+3. **Firebase:** add an iOS app with bundle ID `rw.finpilot.finpilot`, download `GoogleService-Info.plist` (git-ignored like `google-services.json`), and upload the `.p8` under Project settings, Cloud Messaging, Apple app configuration.
+
+What happens on a Mac:
+1. `flutter create --platforms=ios .` inside `mobile/` (then revert any unrelated change to `pubspec.lock`), put `GoogleService-Info.plist` in `mobile/ios/Runner/`.
+2. In Xcode: set the signing team, add the Push Notifications capability and Background Modes (Remote notifications).
+3. `flutter build ios --dart-define-from-file=hosted.defines.json`, install on the phone with a cable, then run the Acceptance list below on the iPhone.
+
+Known unknowns until a Mac builds it: Cocoapods or minimum iOS version changes needed by `firebase_messaging`, and whether APNs delivery behaves like the Android path proven on the emulator. The web build was tried and does not work (the offline queue uses device files), so a browser is not a route to an iPhone.
+
 ## Acceptance (Phase 7 gate for push)
 - A reminder created for a bill due in 2 days reaches a real phone within 10 minutes, shows only generic text, and opens the app.
 - During quiet hours it does not arrive until they end.

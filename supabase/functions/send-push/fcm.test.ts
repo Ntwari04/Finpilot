@@ -17,6 +17,14 @@ test('message carries the generic text and ids only, to the right token', () => 
   assert.ok(!JSON.stringify(m).match(/RWF|\d{2,},\d{3}/), 'no amount in the message');
 });
 
+test('an iPhone message has the APNs settings and still carries no amount', () => {
+  const m = buildFcmMessage({ ...delivery, platform: 'ios' }).message;
+  assert.equal(m.apns.headers['apns-priority'], '10');
+  assert.equal(m.apns.payload.aps.sound, 'default');
+  assert.deepEqual(m.notification, { title: delivery.title, body: delivery.body });
+  assert.ok(!JSON.stringify(m).match(/RWF|\d{2,},\d{3}/));
+});
+
 test('success is sent', () => {
   assert.deepEqual(classifyFcmResponse(200, { name: 'projects/x/messages/1' }), { outcome: 'sent' });
 });

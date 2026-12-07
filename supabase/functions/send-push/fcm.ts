@@ -28,6 +28,8 @@ export function buildFcmMessage(d: Delivery) {
         entity_id: d.entity_id,
       },
       android: { priority: 'HIGH', notification: { channel_id: 'reminders' } },
+      // Apple delivery goes through APNs: send now (priority 10) with the default sound. Same generic text as Android.
+      apns: { headers: { 'apns-priority': '10' }, payload: { aps: { sound: 'default' } } },
     },
   };
 }
