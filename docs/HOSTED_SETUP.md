@@ -82,10 +82,10 @@ Run the same checks the local audit does, from the SQL editor, and compare: ever
 | Leaked-password protection | Unavailable on Free | 2026-12-04 |
 | CAPTCHA | Off for now; decide before public launch | 2026-12-04 |
 | SMTP provider | None yet (built-in sender, heavily limited) | 2026-12-04 |
-| Backups / PITR | Not available on Free; move to Pro before real money | 2026-12-04 |
+| Backups / PITR | Not available on Free. Daily local dump with `scripts/backup-hosted.ps1` to `%USERPROFILE%inpilot-backups` (keeps 14); first dump and restore drill passed 2026-12-07. Move to Pro before real money | 2026-12-07 |
 | Push sender job | `finpilot-send-push` every 5 minutes (`pg_cron` + `pg_net`, secret in Vault); first run succeeded 2026-12-04 | 2026-12-04 |
 | Purge job scheduled | Yes: `finpilot-purge-deleted-accounts`, 02:00 UTC daily, active (first run result still to check in `cron.job_run_details`) | 2026-12-04 |
-| Restore drill (duration) | | |
+| Restore drill (duration) | About 7 seconds, row counts equal to hosted, 2026-12-07 | 2026-12-07 |
 
 Personal-use decisions 2026-12-07: public sign-up is switched off (dashboard, Authentication, Sign In / Providers; checked from outside: the signup call returns 422 `signup_disabled`). The one account was created by hand in Authentication, Users, with Auto Confirm on, so no email service is needed for now. The dashboard shows exactly one user. Sign-in with it is not yet tested from outside (the password is not shared); test it in the app. If you ever open sign-up again, set up SMTP first.
 

@@ -1,8 +1,9 @@
 # Daily backup of the hosted FinPilot database to files on this computer.
 # Writes three dated dumps (schema, data of public, data of auth) to a folder OUTSIDE the repository and keeps the
 # newest 14 sets. The files hold real financial data: never put them in git or share them.
-# Needs: the project linked (npx supabase link) and the database password in the user environment variable
-# SUPABASE_DB_PASSWORD (set once: [Environment]::SetEnvironmentVariable('SUPABASE_DB_PASSWORD','...','User')).
+# Needs: the project linked (npx supabase link) and the database password, either in the environment variable
+# SUPABASE_DB_PASSWORD or in an encrypted file (only this Windows user on this computer can read it), created once with:
+#   Read-Host 'Database password' -AsSecureString | Export-Clixml $env:USERPROFILE\.finpilot-db-secret.xml
 # Usage: powershell -ExecutionPolicy Bypass -File scripts\backup-hosted.ps1 [-Folder <path>] [-Keep 14]
 param(
   [string]$Folder = (Join-Path $env:USERPROFILE 'finpilot-backups'),
@@ -10,7 +11,11 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
-if (-not $env:SUPABASE_DB_PASSWORD) { throw 'SUPABASE_DB_PASSWORD is not set (user environment variable).' }
+$secretFile = Join-Path $env:USERPROFILE '.finpilot-db-secret.xml'
+if (-not $env:SUPABASE_DB_PASSWORD -and (Test-Path $secretFile)) {
+  $env:SUPABASE_DB_PASSWORD = [System.Net.NetworkCredential]::new('', (Import-Clixml $secretFile)).Password
+}
+if (-not $env:SUPABASE_DB_PASSWORD) { throw 'No database password: set SUPABASE_DB_PASSWORD or create the encrypted secret file (see the top of this script).' }
 New-Item -ItemType Directory -Force $Folder | Out-Null
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $log = Join-Path $Folder 'backup.log'

@@ -36,7 +36,7 @@ bash scripts/backup-restore-drill.sh      # backup, restore into a scratch datab
 bash supabase/tests/concurrency.sh        # replays and transfers under concurrency (needs DATABASE_URL, psql)
 bash scripts/load-check.sh                # CLIENTS=20 SECONDS_RUN=15, compare latencies with the last release
 ```
-The drill proves the dump and restore path on the local stack. It does not prove the hosted project's backups exist or restore. **Do that once on the hosted project before launch** (download a backup or use point-in-time recovery to a new project) and record the date and duration here: _not done yet_.
+The drill proves the dump and restore path on the local stack. It does not prove the hosted project's backups exist or restore. **Do that once on the hosted project before launch** (download a backup or use point-in-time recovery to a new project) and record the date and duration here: **done 2026-12-07** from a dump of the hosted project (`scripts/backup-hosted.ps1`: schema, data of public, data of auth). Restored into a scratch database in about 7 seconds: 27 tables, all with row level security, the ledger functions present, and the row count of every table equal to the hosted project (categories 18, feature_flags 1, profiles 1, the rest 0). Only platform-managed parts were skipped by the restore (extensions, vault, realtime publication). Hosted backups are a daily local dump (Free plan has none); to restore for real, run the schema file and then the data file into a new database or project.
 
 ### Reminders or scheduled jobs not running
 - Reminders are created when the app opens or refreshes (`generate_my_notifications`); there is no push yet. If people say reminders are missing, check the person's preferences and quiet hours first.
