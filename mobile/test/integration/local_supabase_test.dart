@@ -2651,12 +2651,20 @@ void main() {
           accountId: wallet.id,
           categoryId: salary.id,
         );
-        final due = (await occurrenceOf(salaryId)).dueDate;
-        final schedule = await r.recurring.monthSchedule(
-          DateTime(due.year, due.month),
+        // The salary and the rent can fall in different months (near a month end), so each is looked up in its own.
+        final payday = (await occurrenceOf(salaryId)).dueDate;
+        final rentDay = (await occurrenceOf(rentId)).dueDate;
+        final incomeMonth = await r.recurring.monthSchedule(
+          DateTime(payday.year, payday.month),
         );
-        expect(schedule.scheduledIncome.amount, greaterThanOrEqualTo(300000));
-        expect(schedule.scheduledBills.amount, greaterThanOrEqualTo(80000));
+        final billMonth = await r.recurring.monthSchedule(
+          DateTime(rentDay.year, rentDay.month),
+        );
+        expect(
+          incomeMonth.scheduledIncome.amount,
+          greaterThanOrEqualTo(300000),
+        );
+        expect(billMonth.scheduledBills.amount, greaterThanOrEqualTo(80000));
         final budget = await r.budgets.status(
           DateTime(today.year, today.month),
         );
