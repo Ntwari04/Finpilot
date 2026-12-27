@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../shared/widgets/finance_art.dart';
 import '../../auth/presentation/auth_providers.dart';
 import '../../profile/presentation/profile_providers.dart';
 
@@ -46,9 +47,15 @@ class SplashScreen extends ConsumerWidget {
               : Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    const SizedBox(
+                      height: 180,
+                      width: 240,
+                      child: FinanceArt(FinanceArtKind.coins),
+                    ),
+                    const SizedBox(height: 16),
                     Text(
                       'FinPilot',
-                      style: Theme.of(context).textTheme.headlineMedium,
+                      style: Theme.of(context).textTheme.displaySmall,
                     ),
                     const SizedBox(height: 24),
                     const CircularProgressIndicator(semanticsLabel: 'Loading'),

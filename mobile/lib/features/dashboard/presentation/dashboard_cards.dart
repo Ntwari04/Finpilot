@@ -3,7 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/router_redirect.dart';
+import '../../../app/design_tokens.dart';
 import '../../../shared/money/money.dart';
+import '../../../shared/widgets/charts.dart';
+import '../../../shared/widgets/surfaces.dart';
 import '../../bills/presentation/bills_providers.dart';
 import '../../budgets/presentation/budget_providers.dart';
 import '../../debts/presentation/debts_providers.dart';
@@ -69,60 +72,77 @@ class ThisMonthCard extends ConsumerWidget {
       ),
       data: (s) {
         final left = s.receivedIncome.amount - s.totalSpent.amount;
-        return Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Semantics(
-                  header: true,
-                  child: Text('This month', style: theme.textTheme.titleMedium),
-                ),
-                const SizedBox(height: 8),
-                LabelValueRow(
-                  children: [
-                    const Text('Income received'),
-                    Text(s.receivedIncome.format()),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                LabelValueRow(
-                  children: [const Text('Spent'), Text(s.totalSpent.format())],
-                ),
-                const Divider(),
-                LabelValueRow(
-                  children: [
-                    Text(
-                      left >= 0
-                          ? 'Received less spent'
-                          : 'Spent more than received',
-                      style: theme.textTheme.labelLarge,
-                    ),
-                    Text(
-                      Money(left.abs()).format(),
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: left < 0 ? theme.colorScheme.error : null,
+        final received = s.receivedIncome.amount;
+        final used = received <= 0 ? 0.0 : s.totalSpent.amount / received;
+        return GlowCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Text(
+                        'This month',
+                        style: theme.textTheme.titleLarge,
                       ),
                     ),
-                  ],
-                ),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton(
-                    onPressed: () => context.push(Routes.reports),
-                    child: const Text('See where it went'),
                   ),
-                ),
-                if (s.exists && s.overAllocated) ...[
-                  const SizedBox(height: 8),
+                  if (received > 0)
+                    RingGauge(
+                      fraction: used,
+                      center: '${(used * 100).round()}%',
+                      summary:
+                          '${(used * 100).round()} percent of income spent',
+                      color: used > 1 ? AppColors.error : AppColors.primary,
+                      size: 76,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              LabelValueRow(
+                children: [
+                  const Text('Income received'),
+                  Text(s.receivedIncome.format()),
+                ],
+              ),
+              const SizedBox(height: 4),
+              LabelValueRow(
+                children: [const Text('Spent'), Text(s.totalSpent.format())],
+              ),
+              const Divider(),
+              LabelValueRow(
+                children: [
                   Text(
-                    'Your plan assigns ${Money(s.allocated.amount - s.available.amount).format()} more than is available.',
-                    style: TextStyle(color: theme.colorScheme.error),
+                    left >= 0
+                        ? 'Received less spent'
+                        : 'Spent more than received',
+                    style: theme.textTheme.labelLarge,
+                  ),
+                  Text(
+                    Money(left.abs()).format(),
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: left < 0 ? theme.colorScheme.error : null,
+                    ),
                   ),
                 ],
+              ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: () => context.push(Routes.reports),
+                  child: const Text('See where it went'),
+                ),
+              ),
+              if (s.exists && s.overAllocated) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Your plan assigns ${Money(s.allocated.amount - s.available.amount).format()} more than is available.',
+                  style: TextStyle(color: theme.colorScheme.error),
+                ),
               ],
-            ),
+            ],
           ),
         );
       },
@@ -193,7 +213,7 @@ class ComingUpCard extends ConsumerWidget {
               ),
             for (final i in items)
               ListTile(
-                leading: Icon(switch (i.kind) {
+                leading: IconBubble(switch (i.kind) {
                   UpcomingKind.bill => Icons.receipt_long_outlined,
                   UpcomingKind.income => Icons.payments_outlined,
                   UpcomingKind.debt => Icons.account_balance_outlined,
@@ -253,7 +273,7 @@ class ProgressCard extends ConsumerWidget {
         children: [
           if (goals.isNotEmpty)
             ListTile(
-              leading: const Icon(Icons.savings_outlined),
+              leading: const IconBubble(Icons.savings_outlined),
               title: const Text('Savings goals'),
               subtitle: Text(
                 '${goals.length == 1 ? '1 goal' : '${goals.length} goals'}: '
@@ -265,7 +285,7 @@ class ProgressCard extends ConsumerWidget {
             ),
           if (owing.isNotEmpty)
             ListTile(
-              leading: const Icon(Icons.account_balance_outlined),
+              leading: const IconBubble(Icons.account_balance_outlined),
               title: const Text('Debts'),
               subtitle: Text(
                 '${owing.length == 1 ? '1 debt' : '${owing.length} debts'}: '
@@ -276,7 +296,7 @@ class ProgressCard extends ConsumerWidget {
             ),
           if (unread > 0)
             ListTile(
-              leading: const Icon(Icons.notifications_outlined),
+              leading: const IconBubble(Icons.notifications_outlined),
               title: const Text('Reminders'),
               subtitle: Text(
                 unread == 1

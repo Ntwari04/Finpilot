@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../../../app/design_tokens.dart';
 import '../../../shared/widgets/amount_text.dart';
+import '../../../shared/widgets/surfaces.dart';
 import '../domain/ledger.dart';
 
 IconData iconForType(TransactionType type) => switch (type) {
@@ -58,13 +60,11 @@ class EntryTile extends StatelessWidget {
 
     return ListTile(
       onTap: onTap,
-      leading: CircleAvatar(
-        backgroundColor: theme.colorScheme.secondaryContainer,
-        child: Icon(
-          iconForType(entry.type),
-          color: theme.colorScheme.onSecondaryContainer,
-          semanticLabel: '',
-        ),
+      leading: IconBubble(
+        iconForType(entry.type),
+        color: entry.signedAmount.isNegative
+            ? AppColors.amber
+            : AppColors.primary,
       ),
       title: Text(
         entryTitle(entry, accountNames),

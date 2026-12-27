@@ -77,13 +77,15 @@ class AccountsTab extends ConsumerWidget {
               // The screen shows the error state itself; the refresh gesture just ends.
             }
           },
-          child: ListView.separated(
+          child: ListView.builder(
             physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
             itemCount: list.length,
-            separatorBuilder: (_, _) => const Divider(height: 1),
-            itemBuilder: (context, i) => AccountTile(
-              account: list[i],
-              onTap: () => context.push(Routes.accountDetail(list[i].id)),
+            itemBuilder: (context, i) => Card(
+              child: AccountTile(
+                account: list[i],
+                onTap: () => context.push(Routes.accountDetail(list[i].id)),
+              ),
             ),
           ),
         );

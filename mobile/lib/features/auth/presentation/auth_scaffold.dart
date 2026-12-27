@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../../app/design_tokens.dart';
+import '../../../shared/widgets/finance_art.dart';
+
 /// Shared layout for the sign-in, registration and password-reset screens.
 class AuthScaffold extends StatelessWidget {
   const AuthScaffold({
@@ -27,17 +30,27 @@ class AuthScaffold extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (!showBack)
+                    const SizedBox(
+                      height: 170,
+                      child: FinanceArt(FinanceArtKind.coins),
+                    ),
+                  const SizedBox(height: 16),
                   Semantics(
                     header: true,
                     child: Text(
                       'FinPilot',
-                      style: theme.textTheme.headlineMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
+                      style: theme.textTheme.displaySmall,
                     ),
                   ),
                   const SizedBox(height: 4),
-                  Text(title, style: theme.textTheme.titleMedium),
+                  Text(
+                    title,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: AppColors.textMuted,
+                      fontWeight: FontWeight.w400,
+                    ),
+                  ),
                   const SizedBox(height: 24),
                   ...children,
                 ],

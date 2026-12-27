@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../../app/router_redirect.dart';
 import '../domain/report.dart';
 import 'reports_providers.dart';
+import '../../../shared/widgets/states.dart';
 
 /// The entries that make up one line of a report. They always add up to the figure that was tapped.
 class ReportEntriesScreen extends ConsumerWidget {
@@ -44,19 +45,9 @@ class ReportEntriesScreen extends ConsumerWidget {
         loading: () => const Center(
           child: CircularProgressIndicator(semanticsLabel: 'Loading entries'),
         ),
-        error: (_, _) => Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('These entries could not be loaded.'),
-              const SizedBox(height: 12),
-              FilledButton(
-                style: FilledButton.styleFrom(minimumSize: const Size(160, 48)),
-                onPressed: () => ref.invalidate(reportEntriesProvider(key)),
-                child: const Text('Try again'),
-              ),
-            ],
-          ),
+        error: (_, _) => ErrorState(
+          'These entries could not be loaded.',
+          onRetry: () => ref.invalidate(reportEntriesProvider(key)),
         ),
         data: (e) => RefreshIndicator(
           onRefresh: () async {
@@ -89,24 +80,26 @@ class ReportEntriesScreen extends ConsumerWidget {
                   child: Text('No entries.'),
                 ),
               for (final i in e.items)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(
-                    (i.description ?? '').trim().isEmpty
-                        ? typeLabel(i.transactionType)
-                        : i.description!,
+                TileCard(
+                  child: ListTile(
+                    title: Text(
+                      (i.description ?? '').trim().isEmpty
+                          ? typeLabel(i.transactionType)
+                          : i.description!,
+                    ),
+                    subtitle: Text(
+                      [
+                        i.accountName,
+                        DateFormat.MMMd().format(i.date),
+                        if (i.transactionType == 'refund' ||
+                            i.transactionType == 'reversal')
+                          typeLabel(i.transactionType),
+                      ].join(', '),
+                    ),
+                    trailing: Text(i.amount.format()),
+                    onTap: () =>
+                        context.push(Routes.accountDetail(i.accountId)),
                   ),
-                  subtitle: Text(
-                    [
-                      i.accountName,
-                      DateFormat.MMMd().format(i.date),
-                      if (i.transactionType == 'refund' ||
-                          i.transactionType == 'reversal')
-                        typeLabel(i.transactionType),
-                    ].join(', '),
-                  ),
-                  trailing: Text(i.amount.format()),
-                  onTap: () => context.push(Routes.accountDetail(i.accountId)),
                 ),
               if (e.truncated)
                 Padding(

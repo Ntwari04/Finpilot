@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../app/router_redirect.dart';
 import '../../../core/config/app_config.dart';
 import '../../../shared/validation/validators.dart';
+import '../../../shared/widgets/surfaces.dart';
 import '../domain/auth_repository.dart';
 import 'auth_providers.dart';
 import 'auth_scaffold.dart';
@@ -103,6 +104,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ),
               if (_error != null) FormErrorText(_error!),
               FilledButton(
+                style: glowButtonStyle(),
                 onPressed: _busy ? null : _submit,
                 child: _busy
                     ? const SizedBox(

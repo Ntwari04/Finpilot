@@ -8,6 +8,10 @@ import '../../../core/errors/data_failure.dart';
 import '../../profile/presentation/profile_providers.dart';
 import '../domain/app_notification.dart';
 import 'notifications_providers.dart';
+import '../../../app/design_tokens.dart';
+import '../../../shared/widgets/finance_art.dart';
+import '../../../shared/widgets/states.dart';
+import '../../../shared/widgets/surfaces.dart';
 
 /// Reminders for bills, debt payments and savings-goal dates. They are records kept by the database; nothing
 /// here moves money.
@@ -83,19 +87,9 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         loading: () => const Center(
           child: CircularProgressIndicator(semanticsLabel: 'Loading reminders'),
         ),
-        error: (_, _) => Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('Reminders could not be loaded.'),
-              const SizedBox(height: 12),
-              FilledButton(
-                style: FilledButton.styleFrom(minimumSize: const Size(160, 48)),
-                onPressed: () => ref.invalidate(notificationInboxProvider),
-                child: const Text('Try again'),
-              ),
-            ],
-          ),
+        error: (_, _) => ErrorState(
+          'Reminders could not be loaded.',
+          onRetry: () => ref.invalidate(notificationInboxProvider),
         ),
         data: (o) => RefreshIndicator(
           onRefresh: () async {
@@ -111,12 +105,10 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
             padding: const EdgeInsets.all(16),
             children: [
               if (o.items.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 24),
-                  child: Text(
-                    'No reminders yet. When a bill, a debt payment or a savings goal date is coming up, '
-                    'it will appear here. You can choose which ones and how many days ahead.',
-                  ),
+                const EmptyState(
+                  art: FinanceArtKind.shield,
+                  'No reminders yet. When a bill, a debt payment or a savings goal date is coming up, '
+                  'it will appear here. You can choose which ones and how many days ahead.',
                 ),
               if (unread > 0)
                 Align(
@@ -158,8 +150,14 @@ class _NotificationTile extends StatelessWidget {
     return Card(
       margin: const EdgeInsets.only(top: 8),
       child: ListTile(
-        leading: Icon(
+        leading: IconBubble(
           _icon(n.kind),
+          color: switch (n.kind) {
+            NotificationKind.billOverdue ||
+            NotificationKind.budgetOver => AppColors.error,
+            NotificationKind.budgetWarning => AppColors.amber,
+            _ => AppColors.primary,
+          },
           semanticLabel: switch (n.kind) {
             NotificationKind.billDue => 'Bill',
             NotificationKind.billOverdue => 'Overdue bill',
@@ -180,7 +178,9 @@ class _NotificationTile extends StatelessWidget {
           '${n.body}\n${n.isRead ? '' : 'Unread, '}${DateFormat.MMMd().format(n.createdAt)}',
         ),
         isThreeLine: true,
-        trailing: n.isRead ? null : const Icon(Icons.circle, size: 10),
+        trailing: n.isRead
+            ? null
+            : const Icon(Icons.circle, size: 10, color: AppColors.primary),
         onTap: onTap,
       ),
     );

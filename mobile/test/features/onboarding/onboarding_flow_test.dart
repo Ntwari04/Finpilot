@@ -18,7 +18,7 @@ void main() {
       profile: FakeProfileRepository(),
     );
     expect(find.text('See where your money is'), findsOneWidget);
-    expect(find.text('Welcome, Aline Uwase'), findsNothing);
+    expect(find.text('Welcome back'), findsNothing);
   });
 
   testWidgets(
@@ -44,7 +44,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(profile.completeOnboardingCalls, 1);
-      expect(find.text('Welcome, Aline Uwase'), findsOneWidget);
+      expect(find.text('Aline Uwase'), findsOneWidget);
     },
   );
 
@@ -62,7 +62,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(profile.completeOnboardingCalls, 1);
-    expect(find.text('Welcome, Aline Uwase'), findsOneWidget);
+    expect(find.text('Aline Uwase'), findsOneWidget);
   });
 
   testWidgets('if saving fails the person stays on onboarding and sees why', (
@@ -81,7 +81,7 @@ void main() {
 
     expect(find.text('Cannot reach FinPilot.'), findsOneWidget);
     expect(find.text('See where your money is'), findsOneWidget);
-    expect(find.text('Welcome, Aline Uwase'), findsNothing);
+    expect(find.text('Welcome back'), findsNothing);
   });
 
   testWidgets('a user who already onboarded goes straight to home', (
@@ -99,7 +99,7 @@ void main() {
       auth: FakeAuthRepository(initialUser: _signedIn),
       profile: profile,
     );
-    expect(find.text('Welcome, Aline Uwase'), findsOneWidget);
+    expect(find.text('Aline Uwase'), findsOneWidget);
     expect(find.text('No accounts yet'), findsOneWidget);
   });
 

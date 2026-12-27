@@ -17,6 +17,10 @@ import '../../transactions/presentation/transactions_providers.dart';
 import '../domain/recurring.dart';
 import 'bills_providers.dart';
 import '../../../shared/widgets/label_value_row.dart';
+import '../../../app/design_tokens.dart';
+import '../../../shared/widgets/finance_art.dart';
+import '../../../shared/widgets/states.dart';
+import '../../../shared/widgets/surfaces.dart';
 
 /// Recurring bills and regular income: what is due, what is overdue, and the schedules behind them.
 /// A schedule is only an expectation; nothing is posted until the person records a payment.
@@ -39,19 +43,9 @@ class BillsScreen extends ConsumerWidget {
         loading: () => const Center(
           child: CircularProgressIndicator(semanticsLabel: 'Loading bills'),
         ),
-        error: (_, _) => Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('Bills could not be loaded.'),
-              const SizedBox(height: 12),
-              FilledButton(
-                style: FilledButton.styleFrom(minimumSize: const Size(160, 48)),
-                onPressed: () => ref.invalidate(recurringOverviewProvider),
-                child: const Text('Try again'),
-              ),
-            ],
-          ),
+        error: (_, _) => ErrorState(
+          'Bills could not be loaded.',
+          onRetry: () => ref.invalidate(recurringOverviewProvider),
         ),
         data: (o) => RefreshIndicator(
           onRefresh: () async {
@@ -77,7 +71,6 @@ class _Body extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final overdue = [
       for (final o in overview.occurrences)
         if (o.status == OccurrenceStatus.overdue) o,
@@ -103,53 +96,43 @@ class _Body extends StatelessWidget {
         if (i.isCancelled) i,
     ];
 
-    Widget header(String text) => Padding(
-      padding: const EdgeInsets.only(top: 16, bottom: 4),
-      child: Semantics(
-        header: true,
-        child: Text(text, style: theme.textTheme.titleMedium),
-      ),
-    );
-
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
       children: [
         if (overview.items.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 24),
-            child: Text(
-              'No schedules yet. Add a bill or a regular income to see what is due and when. '
-              'A schedule only reminds you of what to expect: nothing is recorded until you say it was paid.',
-            ),
+          const EmptyState(
+            art: FinanceArtKind.ledger,
+            'No schedules yet. Add a bill or a regular income to see what is due and when. '
+            'A schedule only reminds you of what to expect: nothing is recorded until you say it was paid.',
           ),
         if (overdue.isNotEmpty) ...[
-          header('Overdue'),
+          const SectionHeader('Overdue'),
           for (final o in overdue)
             _OccurrenceTile(occurrence: o, today: overview.today),
         ],
         if (coming.isNotEmpty) ...[
-          header('Coming up'),
+          const SectionHeader('Coming up'),
           for (final o in coming)
             _OccurrenceTile(occurrence: o, today: overview.today),
         ] else if (overview.items.isNotEmpty && overdue.isEmpty) ...[
-          header('Coming up'),
+          const SectionHeader('Coming up'),
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 8),
             child: Text('Nothing is due in the next 60 days.'),
           ),
         ],
         if (live.isNotEmpty) ...[
-          header('Schedules'),
+          const SectionHeader('Schedules'),
           for (final i in live) _ItemTile(item: i, readOnly: readOnly),
         ],
         if (settled.isNotEmpty) ...[
-          header('Paid or skipped'),
+          const SectionHeader('Paid or skipped'),
           for (final o in settled)
             _OccurrenceTile(occurrence: o, today: overview.today),
         ],
         if (cancelled.isNotEmpty) ...[
-          header('Cancelled'),
+          const SectionHeader('Cancelled'),
           for (final i in cancelled) _ItemTile(item: i, readOnly: readOnly),
         ],
       ],
@@ -190,25 +173,27 @@ class _OccurrenceTile extends ConsumerWidget {
       OccurrenceStatus.paid => '${o.paid.format()} $paidWord',
       _ => o.expected.format(),
     };
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: Icon(
-        income ? Icons.south_west : Icons.north_east,
-        semanticLabel: income ? 'Income' : 'Bill',
-      ),
-      title: Text(o.name),
-      subtitle: Text('${_dueText(o, today)}\n$detail'),
-      isThreeLine: true,
-      trailing: Text(
-        o.status.label,
-        style: TextStyle(
-          fontWeight: FontWeight.w600,
-          color: o.status == OccurrenceStatus.overdue
-              ? Theme.of(context).colorScheme.error
-              : null,
+    return TileCard(
+      child: ListTile(
+        leading: IconBubble(
+          income ? Icons.south_west : Icons.north_east,
+          color: income ? AppColors.primary : AppColors.amber,
+          semanticLabel: income ? 'Income' : 'Bill',
         ),
+        title: Text(o.name),
+        subtitle: Text('${_dueText(o, today)}\n$detail'),
+        isThreeLine: true,
+        trailing: StatusPill(
+          o.status.label,
+          color: switch (o.status) {
+            OccurrenceStatus.overdue => AppColors.error,
+            OccurrenceStatus.paid => AppColors.primary,
+            OccurrenceStatus.skipped => AppColors.textMuted,
+            _ => AppColors.amber,
+          },
+        ),
+        onTap: () => showOccurrenceSheet(context, ref, o),
       ),
-      onTap: () => showOccurrenceSheet(context, ref, o),
     );
   }
 }
@@ -229,16 +214,22 @@ class _ItemTile extends ConsumerWidget {
       if (item.isActive && next != null) next,
       if (!item.isActive) item.status.label,
     ];
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: Icon(
-        item.kind == RecurringKind.income ? Icons.south_west : Icons.north_east,
-        semanticLabel: item.kind.label,
+    final income = item.kind == RecurringKind.income;
+    return TileCard(
+      child: ListTile(
+        leading: IconBubble(
+          income ? Icons.south_west : Icons.north_east,
+          color: income ? AppColors.primary : AppColors.amber,
+          semanticLabel: item.kind.label,
+        ),
+        title: Text(item.name),
+        subtitle: Text(parts.join(' · ')),
+        trailing: Text(
+          item.amount.format(),
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        onTap: () => context.push(Routes.billEdit(item.id)),
       ),
-      title: Text(item.name),
-      subtitle: Text(parts.join(' · ')),
-      trailing: Text(item.amount.format()),
-      onTap: () => context.push(Routes.billEdit(item.id)),
     );
   }
 }

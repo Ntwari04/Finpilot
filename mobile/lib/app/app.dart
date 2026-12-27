@@ -13,8 +13,7 @@ class FinPilotApp extends ConsumerWidget {
     ref.watch(pushSyncProvider);
     return MaterialApp.router(
       title: 'FinPilot',
-      theme: AppTheme.light(),
-      darkTheme: AppTheme.dark(),
+      theme: AppTheme.dark(),
       routerConfig: ref.watch(routerProvider),
     );
   }
@@ -30,7 +29,7 @@ class ConfigErrorApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'FinPilot',
-      theme: AppTheme.light(),
+      theme: AppTheme.dark(),
       home: Scaffold(
         appBar: AppBar(title: const Text('FinPilot is not configured')),
         body: ListView(

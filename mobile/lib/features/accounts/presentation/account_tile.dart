@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../shared/widgets/surfaces.dart';
 import '../domain/account.dart';
 
 IconData iconForAccountType(AccountType type) => switch (type) {
@@ -46,15 +47,8 @@ class AccountTile extends StatelessWidget {
     final provider = (account.provider ?? '').trim();
     return ListTile(
       onTap: onTap,
-      leading: CircleAvatar(
-        backgroundColor: theme.colorScheme.secondaryContainer,
-        child: Icon(
-          iconForAccountType(account.type),
-          color: theme.colorScheme.onSecondaryContainer,
-          semanticLabel: '',
-        ),
-      ),
-      title: Text(account.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+      leading: IconBubble(iconForAccountType(account.type)),
+      title: Text(account.name, maxLines: 2, overflow: TextOverflow.ellipsis),
       subtitle: Text(
         provider.isEmpty
             ? account.type.label

@@ -16,7 +16,8 @@ class SignedAmountText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final color = amount.isNegative ? scheme.error : scheme.primary;
+    // Money out is ordinary, not an error: the minus sign carries the direction.
+    final color = amount.isNegative ? scheme.onSurface : scheme.primary;
     final spoken = amount.amount == 0
         ? amount.format()
         : '${amount.isNegative ? 'minus' : 'plus'} ${Money(amount.amount.abs()).format()}';

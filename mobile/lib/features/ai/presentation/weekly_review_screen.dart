@@ -3,9 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../../app/design_tokens.dart';
 import '../../../app/router_redirect.dart';
 import '../domain/weekly_review.dart';
 import 'ai_providers.dart';
+import '../../../shared/widgets/states.dart';
 
 /// The weekly review. Every sentence is written by the database from its own figures, labelled as recorded,
 /// forecast, something to check, or a limit of the data, and says how many records it rests on.
@@ -148,7 +150,7 @@ class _Body extends StatelessWidget {
           title: 'Coming up',
           label: 'Forecast',
           findings: ahead,
-          color: theme.colorScheme.secondary,
+          color: AppColors.lime,
         ),
         const SizedBox(height: 8),
         Text(
@@ -183,30 +185,27 @@ class _Section extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Semantics(
-            header: true,
-            child: Text(title, style: theme.textTheme.titleMedium),
-          ),
+          SectionHeader(title),
           for (final f in findings)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      label,
-                      style: theme.textTheme.labelSmall?.copyWith(color: color),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(f.text),
-                    if (f.evidence.description != null)
-                      Text(
-                        f.evidence.description!,
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    ..._actions(context, f),
-                  ],
+            SizedBox(
+              width: double.infinity,
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      StatusPill(label, color: color),
+                      const SizedBox(height: 8),
+                      Text(f.text),
+                      if (f.evidence.description != null)
+                        Text(
+                          f.evidence.description!,
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ..._actions(context, f),
+                    ],
+                  ),
                 ),
               ),
             ),

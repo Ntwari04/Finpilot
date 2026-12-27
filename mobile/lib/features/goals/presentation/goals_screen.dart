@@ -7,6 +7,8 @@ import '../../../app/router_redirect.dart';
 import '../../profile/presentation/profile_providers.dart';
 import '../domain/savings_goal.dart';
 import 'goals_providers.dart';
+import '../../../shared/widgets/states.dart';
+import '../../../shared/widgets/surfaces.dart';
 
 /// Savings goals: a target, how much has been set aside, and what would be needed each month.
 /// A goal is a plan; setting money aside here does not move money between accounts.
@@ -29,19 +31,9 @@ class GoalsScreen extends ConsumerWidget {
         loading: () => const Center(
           child: CircularProgressIndicator(semanticsLabel: 'Loading goals'),
         ),
-        error: (_, _) => Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('Goals could not be loaded.'),
-              const SizedBox(height: 12),
-              FilledButton(
-                style: FilledButton.styleFrom(minimumSize: const Size(160, 48)),
-                onPressed: () => ref.invalidate(goalsProvider),
-                child: const Text('Try again'),
-              ),
-            ],
-          ),
+        error: (_, _) => ErrorState(
+          'Goals could not be loaded.',
+          onRetry: () => ref.invalidate(goalsProvider),
         ),
         data: (o) => RefreshIndicator(
           onRefresh: () async {
@@ -66,7 +58,6 @@ class _Body extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final active = overview.active;
     final archived = [
       for (final g in overview.goals)
@@ -78,22 +69,13 @@ class _Body extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
       children: [
         if (overview.goals.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 24),
-            child: Text(
-              'No goals yet. Add something you are saving for, with a target and, if you like, a date. '
-              'Setting money aside for a goal is a plan: it does not move money between your accounts.',
-            ),
+          const EmptyState(
+            'No goals yet. Add something you are saving for, with a target and, if you like, a date. '
+            'Setting money aside for a goal is a plan: it does not move money between your accounts.',
           ),
         for (final g in active) GoalCard(goal: g),
         if (archived.isNotEmpty) ...[
-          Padding(
-            padding: const EdgeInsets.only(top: 16, bottom: 4),
-            child: Semantics(
-              header: true,
-              child: Text('Archived', style: theme.textTheme.titleMedium),
-            ),
-          ),
+          const SectionHeader('Archived'),
           for (final g in archived) GoalCard(goal: g),
         ],
       ],
@@ -137,8 +119,12 @@ class GoalCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
+                  IconBubble(
+                    g.isComplete ? Icons.check : Icons.savings_outlined,
+                    size: 40,
+                  ),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Text(g.name, style: theme.textTheme.titleMedium),
                   ),
@@ -149,7 +135,7 @@ class GoalCard extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 14),
               LinearProgressIndicator(
                 value: g.fraction,
                 minHeight: 8,

@@ -7,6 +7,7 @@ import '../../outbox/presentation/pending_widgets.dart';
 import 'entry_sheet.dart';
 import 'entry_tile.dart';
 import 'transactions_providers.dart';
+import '../../../shared/widgets/states.dart';
 
 /// The activity list for all accounts ([accountId] null) or one account, newest first, with a "Load more"
 /// button for older entries. An optional [header] scrolls with the list.
@@ -100,22 +101,25 @@ class ActivityList extends ConsumerWidget {
               if (entries.isEmpty) {
                 return Padding(
                   padding: const EdgeInsets.all(32),
-                  child: Text(
-                    emptyMessage ?? 'No transactions yet.',
-                    textAlign: TextAlign.center,
-                  ),
+                  child: EmptyState(emptyMessage ?? 'No transactions yet.'),
                 );
               }
               if (i < entries.length) {
                 final entry = entries[i];
-                return EntryTile(
-                  entry: entry,
-                  accountNames: names,
-                  showAccount: accountId == null,
-                  onTap: () => showEntrySheet(
-                    context,
+                return Card(
+                  margin: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 4,
+                  ),
+                  child: EntryTile(
                     entry: entry,
                     accountNames: names,
+                    showAccount: accountId == null,
+                    onTap: () => showEntrySheet(
+                      context,
+                      entry: entry,
+                      accountNames: names,
+                    ),
                   ),
                 );
               }

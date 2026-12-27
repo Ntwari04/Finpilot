@@ -12,6 +12,7 @@ import '../../transactions/presentation/transactions_providers.dart';
 import '../domain/account.dart';
 import 'account_tile.dart';
 import 'accounts_providers.dart';
+import '../../../shared/widgets/surfaces.dart';
 
 class AccountDetailScreen extends ConsumerWidget {
   const AccountDetailScreen({super.key, required this.accountId});
@@ -63,67 +64,70 @@ class _Header extends ConsumerWidget {
 
     return Padding(
       padding: const EdgeInsets.all(16),
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Balance', style: theme.textTheme.labelLarge),
-              const SizedBox(height: 4),
-              Text(
-                account.balance.format(),
-                style: theme.textTheme.headlineMedium?.copyWith(
-                  color: account.isOverdrawn ? theme.colorScheme.error : null,
-                ),
+      child: GlowCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                IconBubble(iconForAccountType(account.type), size: 40),
+                const SizedBox(width: 12),
+                Text('Balance', style: theme.textTheme.labelLarge),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              account.balance.format(),
+              style: theme.textTheme.headlineMedium?.copyWith(
+                color: account.isOverdrawn ? theme.colorScheme.error : null,
               ),
-              if (account.isOverdrawn)
-                const Padding(
-                  padding: EdgeInsets.only(top: 4),
-                  child: OverdrawnChip(),
-                ),
-              const SizedBox(height: 8),
-              Text(
-                'Opening balance ${account.openingBalance.format()}',
-                style: theme.textTheme.bodySmall,
+            ),
+            if (account.isOverdrawn)
+              const Padding(
+                padding: EdgeInsets.only(top: 4),
+                child: OverdrawnChip(),
               ),
-              _LastCheck(accountId: account.id),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(
-                    child: FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size(0, 48),
-                      ),
-                      onPressed: readOnly
-                          ? null
-                          : () => context.push(
-                              Routes.transactionNew(accountId: account.id),
-                            ),
-                      icon: const Icon(Icons.add),
-                      label: const Text('Add'),
+            const SizedBox(height: 8),
+            Text(
+              'Opening balance ${account.openingBalance.format()}',
+              style: theme.textTheme.bodySmall,
+            ),
+            _LastCheck(accountId: account.id),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 48),
                     ),
+                    onPressed: readOnly
+                        ? null
+                        : () => context.push(
+                            Routes.transactionNew(accountId: account.id),
+                          ),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Add'),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(0, 48),
-                      ),
-                      onPressed: readOnly
-                          ? null
-                          : () => context.push(
-                              Routes.transferNew(fromAccountId: account.id),
-                            ),
-                      icon: const Icon(Icons.swap_horiz),
-                      label: const Text('Transfer'),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 48),
                     ),
+                    onPressed: readOnly
+                        ? null
+                        : () => context.push(
+                            Routes.transferNew(fromAccountId: account.id),
+                          ),
+                    icon: const Icon(Icons.swap_horiz),
+                    label: const Text('Transfer'),
                   ),
-                ],
-              ),
-            ],
-          ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );

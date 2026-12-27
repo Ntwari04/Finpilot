@@ -5,6 +5,8 @@ import 'package:intl/intl.dart';
 
 import '../../../app/router_redirect.dart';
 import '../../../shared/money/money.dart';
+import '../../../shared/widgets/charts.dart';
+import '../../../shared/widgets/surfaces.dart';
 import '../../bills/presentation/bills_providers.dart';
 import '../../debts/presentation/debts_providers.dart';
 import '../../detections/domain/detected_transaction.dart';
@@ -214,7 +216,7 @@ class _ScheduleCard extends ConsumerWidget {
               'bills ${schedule.scheduledBills.format()}. A forecast, not money received.';
     return Card(
       child: ListTile(
-        leading: const Icon(Icons.event_repeat),
+        leading: const IconBubble(Icons.event_repeat),
         title: const Text('Bills and regular income'),
         subtitle: Text(subtitle),
         trailing: const Icon(Icons.chevron_right),
@@ -238,7 +240,7 @@ class _GoalsCard extends ConsumerWidget {
               '${Money(goals.fold(0, (a, g) => a + g.target.amount)).format()}.';
     return Card(
       child: ListTile(
-        leading: const Icon(Icons.savings_outlined),
+        leading: const IconBubble(Icons.savings_outlined),
         title: const Text('Savings goals'),
         subtitle: Text(subtitle),
         trailing: const Icon(Icons.chevron_right),
@@ -256,7 +258,7 @@ class _AiCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Card(
       child: ListTile(
-        leading: const Icon(Icons.auto_awesome_outlined),
+        leading: const IconBubble(Icons.auto_awesome_outlined),
         title: const Text('AI Manager'),
         subtitle: const Text(
           'Suggestions for your entries. Nothing changes until you approve.',
@@ -284,7 +286,7 @@ class _DetectedCard extends ConsumerWidget {
       padding: const EdgeInsets.only(top: 8),
       child: Card(
         child: ListTile(
-          leading: const Icon(Icons.sms_outlined),
+          leading: const IconBubble(Icons.sms_outlined),
           title: const Text('Detected transactions'),
           subtitle: Text(
             waiting.length == 1
@@ -306,7 +308,7 @@ class _ReportsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Card(
       child: ListTile(
-        leading: const Icon(Icons.bar_chart_outlined),
+        leading: const IconBubble(Icons.bar_chart_outlined),
         title: const Text('Reports'),
         subtitle: const Text(
           'See where your money went, month by month, and the entries behind each total.',
@@ -331,7 +333,7 @@ class _DebtsCard extends ConsumerWidget {
               '${overview!.totalOwed.format()} still owed.';
     return Card(
       child: ListTile(
-        leading: const Icon(Icons.account_balance_outlined),
+        leading: const IconBubble(Icons.account_balance_outlined),
         title: const Text('Debts'),
         subtitle: Text(subtitle),
         trailing: const Icon(Icons.chevron_right),
@@ -352,87 +354,100 @@ class _SummaryCard extends ConsumerWidget {
     final theme = Theme.of(context);
     final left = status.unallocated;
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (status.isPlanning) ...[
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.tertiaryContainer,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  'Planning with an expected income of ${status.plannedIncome?.format() ?? Money.zero.format()}. '
-                  'This is a forecast, not money you have. It is not counted as received.',
-                  style: TextStyle(
-                    color: theme.colorScheme.onTertiaryContainer,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-            ],
-            _Line('Received this month', status.receivedIncome.format()),
-            const SizedBox(height: 4),
-            _Line('Assigned to categories', status.allocated.format()),
-            const Divider(height: 24),
-            Semantics(
-              liveRegion: true,
-              child: LabelValueRow(
-                children: [
-                  Text(
-                    left.isNegative ? 'Over-assigned by' : 'Left to assign',
-                    style: theme.textTheme.titleMedium,
-                  ),
-                  Text(
-                    Money(left.amount.abs()).format(),
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      color: left.isNegative ? theme.colorScheme.error : null,
-                    ),
-                  ),
-                ],
+    // What share of the money available to plan already has a job (zero-based budgeting aims for all of it).
+    final available = status.available.amount;
+    final assigned = available <= 0 ? 0.0 : status.allocated.amount / available;
+
+    return GlowCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (available > 0) ...[
+            Center(
+              child: RingGauge(
+                fraction: assigned,
+                center: '${(assigned * 100).round()}%',
+                summary: '${(assigned * 100).round()} percent assigned',
+                color: left.isNegative
+                    ? theme.colorScheme.error
+                    : theme.colorScheme.primary,
+                size: 128,
               ),
             ),
-            if (left.isNegative)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  status.isPlanning
-                      ? 'More is assigned than the expected income. Lower a category or raise the expected income.'
-                      : 'More is assigned than has been received. Lower a category; you cannot raise one until it fits.',
-                  style: theme.textTheme.bodySmall,
-                ),
-              )
-            else if (!status.isPlanning && status.receivedIncome.amount == 0)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  'Nothing has been received this month yet. Assign money once income arrives, or plan with an expected income.',
-                  style: theme.textTheme.bodySmall,
-                ),
-              ),
-            const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerRight,
-              child: status.isPlanning
-                  ? TextButton(
-                      onPressed: readOnly
-                          ? null
-                          : () => switchToReceivedIncome(context, ref, status),
-                      child: const Text('Use received income instead'),
-                    )
-                  : TextButton(
-                      onPressed: readOnly
-                          ? null
-                          : () => showPlanningEditor(context, ref, status),
-                      child: const Text('Plan with expected income'),
-                    ),
-            ),
+            const SizedBox(height: 16),
           ],
-        ),
+          if (status.isPlanning) ...[
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.tertiaryContainer,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                'Planning with an expected income of ${status.plannedIncome?.format() ?? Money.zero.format()}. '
+                'This is a forecast, not money you have. It is not counted as received.',
+                style: TextStyle(color: theme.colorScheme.onTertiaryContainer),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+          _Line('Received this month', status.receivedIncome.format()),
+          const SizedBox(height: 4),
+          _Line('Assigned to categories', status.allocated.format()),
+          const Divider(height: 24),
+          Semantics(
+            liveRegion: true,
+            child: LabelValueRow(
+              children: [
+                Text(
+                  left.isNegative ? 'Over-assigned by' : 'Left to assign',
+                  style: theme.textTheme.titleMedium,
+                ),
+                Text(
+                  Money(left.amount.abs()).format(),
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: left.isNegative ? theme.colorScheme.error : null,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (left.isNegative)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                status.isPlanning
+                    ? 'More is assigned than the expected income. Lower a category or raise the expected income.'
+                    : 'More is assigned than has been received. Lower a category; you cannot raise one until it fits.',
+                style: theme.textTheme.bodySmall,
+              ),
+            )
+          else if (!status.isPlanning && status.receivedIncome.amount == 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                'Nothing has been received this month yet. Assign money once income arrives, or plan with an expected income.',
+                style: theme.textTheme.bodySmall,
+              ),
+            ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerRight,
+            child: status.isPlanning
+                ? TextButton(
+                    onPressed: readOnly
+                        ? null
+                        : () => switchToReceivedIncome(context, ref, status),
+                    child: const Text('Use received income instead'),
+                  )
+                : TextButton(
+                    onPressed: readOnly
+                        ? null
+                        : () => showPlanningEditor(context, ref, status),
+                    child: const Text('Plan with expected income'),
+                  ),
+          ),
+        ],
       ),
     );
   }
@@ -471,55 +486,60 @@ class _CategoryTile extends ConsumerWidget {
     final remaining = category.remaining;
     final over = category.overspent;
 
-    return InkWell(
-      onTap: readOnly
-          ? null
-          : () => showAllocationEditor(
-              context,
-              ref,
-              status: status,
-              categoryId: category.categoryId,
-              categoryName: category.name,
-              current: category.allocated,
-            ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(category.name, style: theme.textTheme.titleSmall),
-                ),
-                Text(
-                  over
-                      ? '${Money(remaining.amount.abs()).format()} over'
-                      : '${remaining.format()} left',
-                  style: TextStyle(
-                    color: over ? theme.colorScheme.error : null,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Semantics(
-              label:
-                  '${category.spent.format()} of ${category.allocated.format()} used',
-              excludeSemantics: true,
-              child: LinearProgressIndicator(
-                value: category.usedFraction,
-                minHeight: 8,
-                borderRadius: BorderRadius.circular(4),
-                color: over ? theme.colorScheme.error : null,
+    return Card(
+      child: InkWell(
+        onTap: readOnly
+            ? null
+            : () => showAllocationEditor(
+                context,
+                ref,
+                status: status,
+                categoryId: category.categoryId,
+                categoryName: category.name,
+                current: category.allocated,
               ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '${category.spent.format()} of ${category.allocated.format()}',
-              style: theme.textTheme.bodySmall,
-            ),
-          ],
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      category.name,
+                      style: theme.textTheme.titleSmall,
+                    ),
+                  ),
+                  Text(
+                    over
+                        ? '${Money(remaining.amount.abs()).format()} over'
+                        : '${remaining.format()} left',
+                    style: TextStyle(
+                      color: over ? theme.colorScheme.error : null,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Semantics(
+                label:
+                    '${category.spent.format()} of ${category.allocated.format()} used',
+                excludeSemantics: true,
+                child: LinearProgressIndicator(
+                  value: category.usedFraction,
+                  minHeight: 8,
+                  borderRadius: BorderRadius.circular(4),
+                  color: over ? theme.colorScheme.error : null,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${category.spent.format()} of ${category.allocated.format()}',
+                style: theme.textTheme.bodySmall,
+              ),
+            ],
+          ),
         ),
       ),
     );

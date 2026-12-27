@@ -16,6 +16,8 @@ import '../../transactions/presentation/transactions_providers.dart';
 import '../domain/debt.dart';
 import 'debts_providers.dart';
 import 'debts_screen.dart';
+import '../../../shared/widgets/states.dart';
+import '../../../shared/widgets/surfaces.dart';
 
 /// One debt: what is owed, what has been paid, and the payment history.
 class DebtDetailScreen extends ConsumerWidget {
@@ -198,17 +200,21 @@ class _PaymentTile extends StatelessWidget {
       if (p.note != null) p.note!,
       if (!p.counts) 'No longer counts: the payment was reversed',
     ];
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: const Icon(Icons.payments_outlined, semanticLabel: 'Payment'),
-      title: Text(
-        p.total.format(),
-        style: TextStyle(
-          decoration: p.counts ? null : TextDecoration.lineThrough,
+    return TileCard(
+      child: ListTile(
+        leading: const IconBubble(
+          Icons.payments_outlined,
+          semanticLabel: 'Payment',
         ),
+        title: Text(
+          p.total.format(),
+          style: TextStyle(
+            decoration: p.counts ? null : TextDecoration.lineThrough,
+          ),
+        ),
+        subtitle: Text(lines.join('\n')),
+        isThreeLine: lines.length > 2,
       ),
-      subtitle: Text(lines.join('\n')),
-      isThreeLine: lines.length > 2,
     );
   }
 }

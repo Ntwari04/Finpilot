@@ -14,6 +14,8 @@ import '../../profile/presentation/profile_providers.dart';
 import '../domain/savings_goal.dart';
 import 'goals_providers.dart';
 import 'goals_screen.dart';
+import '../../../shared/widgets/states.dart';
+import '../../../shared/widgets/surfaces.dart';
 
 /// One goal: progress, what to do with it, and its history.
 class GoalDetailScreen extends ConsumerWidget {
@@ -204,20 +206,21 @@ class _HistoryTile extends StatelessWidget {
       if (!entry.counts)
         'No longer counts: the transfer it was based on was reversed',
     ];
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: Icon(
-        out ? Icons.remove_circle_outline : Icons.add_circle_outline,
-        semanticLabel: out ? 'Taken out' : 'Set aside',
-      ),
-      title: Text(
-        '${out ? '−' : '+'}${entry.amount.format()}',
-        style: TextStyle(
-          decoration: entry.counts ? null : TextDecoration.lineThrough,
+    return TileCard(
+      child: ListTile(
+        leading: IconBubble(
+          out ? Icons.remove_circle_outline : Icons.add_circle_outline,
+          semanticLabel: out ? 'Taken out' : 'Set aside',
         ),
+        title: Text(
+          '${out ? '−' : '+'}${entry.amount.format()}',
+          style: TextStyle(
+            decoration: entry.counts ? null : TextDecoration.lineThrough,
+          ),
+        ),
+        subtitle: Text(lines.join('\n')),
+        isThreeLine: lines.length > 1,
       ),
-      subtitle: Text(lines.join('\n')),
-      isThreeLine: lines.length > 1,
     );
   }
 }

@@ -7,6 +7,9 @@ import '../../../app/router_redirect.dart';
 import '../../profile/presentation/profile_providers.dart';
 import '../domain/debt.dart';
 import 'debts_providers.dart';
+import '../../../shared/widgets/finance_art.dart';
+import '../../../shared/widgets/states.dart';
+import '../../../shared/widgets/surfaces.dart';
 
 /// Debts: what is still owed, what has been paid off, and when the next payment is due.
 /// A payment is recorded as an ordinary expense; interest and fees never change what is owed.
@@ -29,19 +32,9 @@ class DebtsScreen extends ConsumerWidget {
         loading: () => const Center(
           child: CircularProgressIndicator(semanticsLabel: 'Loading debts'),
         ),
-        error: (_, _) => Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('Debts could not be loaded.'),
-              const SizedBox(height: 12),
-              FilledButton(
-                style: FilledButton.styleFrom(minimumSize: const Size(160, 48)),
-                onPressed: () => ref.invalidate(debtsProvider),
-                child: const Text('Try again'),
-              ),
-            ],
-          ),
+        error: (_, _) => ErrorState(
+          'Debts could not be loaded.',
+          onRetry: () => ref.invalidate(debtsProvider),
         ),
         data: (o) => RefreshIndicator(
           onRefresh: () async {
@@ -78,30 +71,29 @@ class _Body extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
       children: [
         if (overview.debts.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 24),
-            child: Text(
-              'No debts yet. Add what you owe, with the balance, and, if you like, the minimum payment and the day it is due. '
-              'A payment you record here is an ordinary expense in your accounts.',
-            ),
+          const EmptyState(
+            art: FinanceArtKind.ledger,
+            'No debts yet. Add what you owe, with the balance, and, if you like, the minimum payment and the day it is due. '
+            'A payment you record here is an ordinary expense in your accounts.',
           ),
         if (active.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Text(
-              'Still owed: ${overview.totalOwed.format()}',
-              style: theme.textTheme.titleMedium,
+          GlowCard(
+            child: Row(
+              children: [
+                const IconBubble(Icons.account_balance_outlined),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Text(
+                    'Still owed: ${overview.totalOwed.format()}',
+                    style: theme.textTheme.titleLarge,
+                  ),
+                ),
+              ],
             ),
           ),
         for (final d in active) DebtCard(debt: d),
         if (archived.isNotEmpty) ...[
-          Padding(
-            padding: const EdgeInsets.only(top: 16, bottom: 4),
-            child: Semantics(
-              header: true,
-              child: Text('Archived', style: theme.textTheme.titleMedium),
-            ),
-          ),
+          const SectionHeader('Archived'),
           for (final d in archived) DebtCard(debt: d),
         ],
       ],
@@ -144,8 +136,12 @@ class DebtCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
+                  IconBubble(
+                    d.isPaidOff ? Icons.check : Icons.account_balance_outlined,
+                    size: 40,
+                  ),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Text(d.name, style: theme.textTheme.titleMedium),
                   ),
@@ -158,7 +154,7 @@ class DebtCard extends StatelessWidget {
               ),
               if (d.creditor != null)
                 Text(d.creditor!, style: theme.textTheme.bodySmall),
-              const SizedBox(height: 8),
+              const SizedBox(height: 14),
               LinearProgressIndicator(
                 value: d.fraction,
                 minHeight: 8,

@@ -4,6 +4,9 @@ import 'package:intl/intl.dart';
 
 import '../domain/import_models.dart';
 import 'import_providers.dart';
+import '../../../shared/widgets/finance_art.dart';
+import '../../../shared/widgets/states.dart';
+import '../../../shared/widgets/surfaces.dart';
 
 final _dateFormat = DateFormat.yMMMd().add_jm();
 
@@ -22,35 +25,25 @@ class ImportHistoryScreen extends ConsumerWidget {
         loading: () => const Center(
           child: CircularProgressIndicator(semanticsLabel: 'Loading'),
         ),
-        error: (_, _) => Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('Imports could not be loaded.'),
-              const SizedBox(height: 12),
-              FilledButton(
-                style: FilledButton.styleFrom(minimumSize: const Size(160, 48)),
-                onPressed: () =>
-                    ref.invalidate(importHistoryProvider(accountId)),
-                child: const Text('Try again'),
-              ),
-            ],
-          ),
+        error: (_, _) => ErrorState(
+          'Imports could not be loaded.',
+          onRetry: () => ref.invalidate(importHistoryProvider(accountId)),
         ),
         data: (batches) => batches.isEmpty
-            ? const Padding(
-                padding: EdgeInsets.all(32),
-                child: Center(
-                  child: Text(
+            ? Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(24),
+                  child: const EmptyState(
+                    art: FinanceArtKind.ledger,
                     'No imports yet. Use "Import statement" on the account to add transactions from a CSV file.',
-                    textAlign: TextAlign.center,
                   ),
                 ),
               )
-            : ListView.separated(
+            : ListView.builder(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
                 itemCount: batches.length,
-                separatorBuilder: (_, _) => const Divider(height: 1),
-                itemBuilder: (context, i) => _BatchTile(batch: batches[i]),
+                itemBuilder: (context, i) =>
+                    TileCard(child: _BatchTile(batch: batches[i])),
               ),
       ),
     );
@@ -64,16 +57,8 @@ class _BatchTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return ListTile(
-      leading: CircleAvatar(
-        backgroundColor: theme.colorScheme.secondaryContainer,
-        child: Icon(
-          Icons.upload_file,
-          color: theme.colorScheme.onSecondaryContainer,
-          semanticLabel: '',
-        ),
-      ),
+      leading: IconBubble(Icons.upload_file),
       title: Text(batch.fileName, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text(
         [

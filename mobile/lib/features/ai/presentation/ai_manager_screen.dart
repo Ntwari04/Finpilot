@@ -12,6 +12,9 @@ import '../../transactions/domain/ledger.dart';
 import '../../transactions/presentation/transactions_providers.dart';
 import '../domain/ai_suggestion.dart';
 import 'ai_providers.dart';
+import '../../../shared/widgets/finance_art.dart';
+import '../../../shared/widgets/states.dart';
+import '../../../shared/widgets/surfaces.dart';
 
 /// The AI Manager (UI-023) and its approval centre (UI-028).
 /// It only suggests. Nothing changes until the person approves, and approving can only set an entry's category,
@@ -145,7 +148,7 @@ class _AiManagerScreenState extends ConsumerState<AiManagerScreen> {
           children: [
             Card(
               child: ListTile(
-                leading: const Icon(Icons.event_note_outlined),
+                leading: const IconBubble(Icons.event_note_outlined),
                 title: const Text('Weekly review'),
                 subtitle: const Text(
                   'What happened last week and what is coming up, with the records behind it.',
@@ -155,29 +158,34 @@ class _AiManagerScreenState extends ConsumerState<AiManagerScreen> {
               ),
             ),
             const SizedBox(height: 8),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Suggestions only',
-                      style: theme.textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 4),
-                    const Text(
-                      'The AI Manager never moves money and never changes an entry on its own. '
-                      'It looks at how you put similar entries in categories before and suggests the same. '
-                      'Nothing happens until you approve, and you can choose a different category.',
-                    ),
-                    const SizedBox(height: 12),
-                    FilledButton.tonal(
-                      onPressed: (_busy || readOnly) ? null : _find,
-                      child: const Text('Look for suggestions'),
-                    ),
-                  ],
-                ),
+            GlowCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const IconBubble(Icons.auto_awesome_outlined),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          'Suggestions only',
+                          style: theme.textTheme.titleLarge,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'The AI Manager never moves money and never changes an entry on its own. '
+                    'It looks at how you put similar entries in categories before and suggests the same. '
+                    'Nothing happens until you approve, and you can choose a different category.',
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton.tonal(
+                    onPressed: (_busy || readOnly) ? null : _find,
+                    child: const Text('Look for suggestions'),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 12),
@@ -217,15 +225,12 @@ class _AiManagerScreenState extends ConsumerState<AiManagerScreen> {
               ),
               data: (items) {
                 if (items.isEmpty) {
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    child: Text(switch (_status) {
-                      SuggestionStatus.pending =>
-                        'Nothing to review. Tap "Look for suggestions" to check your entries.',
-                      SuggestionStatus.approved => 'Nothing approved yet.',
-                      _ => 'Nothing dismissed.',
-                    }),
-                  );
+                  return EmptyState(art: FinanceArtKind.shield, switch (_status) {
+                    SuggestionStatus.pending =>
+                      'Nothing to review. Tap "Look for suggestions" to check your entries.',
+                    SuggestionStatus.approved => 'Nothing approved yet.',
+                    _ => 'Nothing dismissed.',
+                  });
                 }
                 return Column(
                   children: [

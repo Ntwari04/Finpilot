@@ -3,8 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../../app/design_tokens.dart';
 import '../../../app/router_redirect.dart';
 import '../../../shared/money/money.dart';
+import '../../../shared/widgets/charts.dart';
+import '../../../shared/widgets/surfaces.dart';
 import '../domain/report.dart';
 import 'reports_providers.dart';
 import '../../../shared/widgets/label_value_row.dart';
@@ -121,6 +124,8 @@ class _Body extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
       children: [
         if (r != null) ...[
+          _OverviewCard(report: r),
+          const SizedBox(height: 8),
           _SummaryCard(report: r),
           const SizedBox(height: 16),
           if (r.isEmpty)
@@ -137,8 +142,13 @@ class _Body extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 4),
-            for (final l in r.spending)
-              _LineTile(line: l, kind: ReportKind.spending, month: month),
+            for (final (i, l) in r.spending.indexed)
+              _LineTile(
+                line: l,
+                kind: ReportKind.spending,
+                month: month,
+                accent: _accents[i % _accents.length],
+              ),
             const SizedBox(height: 16),
           ],
           if (r.incomeSources.isNotEmpty) ...[
@@ -151,7 +161,12 @@ class _Body extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             for (final l in r.incomeSources)
-              _LineTile(line: l, kind: ReportKind.income, month: month),
+              _LineTile(
+                line: l,
+                kind: ReportKind.income,
+                month: month,
+                accent: AppColors.primary,
+              ),
             const SizedBox(height: 16),
           ],
         ],
@@ -185,7 +200,7 @@ class _SummaryCard extends StatelessWidget {
     final comparison = _comparison();
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -230,47 +245,143 @@ class _LineTile extends StatelessWidget {
     required this.line,
     required this.kind,
     required this.month,
+    required this.accent,
   });
 
   final ReportLine line;
   final ReportKind kind;
   final DateTime month;
+  final Color accent;
 
   @override
   Widget build(BuildContext context) {
     final entries = line.entryCount == 1
         ? '1 entry'
         : '${line.entryCount} entries';
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      title: Row(
-        children: [
-          Expanded(child: Text(line.displayName)),
-          Text(line.amount.format()),
-        ],
+    return Card(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.center,
+            colors: [accent.withValues(alpha: 0.14), Colors.transparent],
+          ),
+        ),
+        child: ListTile(
+          title: Row(
+            children: [
+              Expanded(child: Text(line.displayName)),
+              Text(line.amount.format()),
+            ],
+          ),
+          subtitle: Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                LinearProgressIndicator(
+                  color: accent,
+                  value: (line.sharePercent / 100).clamp(0.0, 1.0),
+                  semanticsLabel:
+                      '${line.displayName}, ${line.sharePercent} percent',
+                ),
+                const SizedBox(height: 4),
+                Text('${line.sharePercent}% of the total, $entries'),
+              ],
+            ),
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => context.push(
+            Routes.reportEntries(
+              month: month,
+              kind: kind.dbValue,
+              categoryId: line.categoryId,
+              name: line.displayName,
+            ),
+          ),
+        ),
       ),
-      subtitle: Padding(
-        padding: const EdgeInsets.only(top: 6),
+    );
+  }
+}
+
+const _accents = [AppColors.primary, AppColors.amber, AppColors.lime];
+
+/// The month's headline: how much of the income was spent, over a six-month chart of both.
+class _OverviewCard extends ConsumerWidget {
+  const _OverviewCard({required this.report});
+
+  final MonthReport report;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final points = ref.watch(trendProvider).asData?.value ?? const [];
+    final income = report.income.amount;
+    final percent = income <= 0
+        ? null
+        : (report.spent.amount * 100 / income).round();
+    final hasChart = points.any(
+      (p) => p.income.amount > 0 || p.spent.amount > 0,
+    );
+    if (percent == null && !hasChart) return const SizedBox.shrink();
+
+    return Appear(
+      child: GlowCard(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            LinearProgressIndicator(
-              value: (line.sharePercent / 100).clamp(0.0, 1.0),
-              semanticsLabel:
-                  '${line.displayName}, ${line.sharePercent} percent',
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: Text(
+                    'Spending overview',
+                    style: theme.textTheme.titleLarge,
+                  ),
+                ),
+                if (percent != null)
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text('$percent%', style: theme.textTheme.headlineMedium),
+                      Text(
+                        'of income spent',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
             ),
-            const SizedBox(height: 4),
-            Text('${line.sharePercent}% of the total, $entries'),
+            if (hasChart) ...[
+              const SizedBox(height: 16),
+              TrendLineChart(
+                labels: [
+                  for (final p in points) DateFormat.MMM().format(p.month),
+                ],
+                summary:
+                    'Line chart of income and spending over the last ${points.length} months. '
+                    'The figures are listed below under Last 6 months.',
+                series: [
+                  ChartSeries(
+                    label: 'Money in',
+                    color: AppColors.amber,
+                    filled: false,
+                    values: [
+                      for (final p in points) p.income.amount.toDouble(),
+                    ],
+                  ),
+                  ChartSeries(
+                    label: 'Money out',
+                    color: AppColors.primary,
+                    values: [for (final p in points) p.spent.amount.toDouble()],
+                  ),
+                ],
+              ),
+            ],
           ],
-        ),
-      ),
-      trailing: const Icon(Icons.chevron_right),
-      onTap: () => context.push(
-        Routes.reportEntries(
-          month: month,
-          kind: kind.dbValue,
-          categoryId: line.categoryId,
-          name: line.displayName,
         ),
       ),
     );
@@ -314,30 +425,32 @@ class _TrendSection extends ConsumerWidget {
             return Column(
               children: [
                 for (final p in points)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          DateFormat.yMMM().format(p.month),
-                          style: theme.textTheme.labelLarge,
-                        ),
-                        const SizedBox(height: 4),
-                        _TrendBar(
-                          label: 'Income',
-                          amount: p.income,
-                          most: most,
-                          color: theme.colorScheme.primary,
-                        ),
-                        const SizedBox(height: 2),
-                        _TrendBar(
-                          label: 'Spent',
-                          amount: p.spent,
-                          most: most,
-                          color: theme.colorScheme.tertiary,
-                        ),
-                      ],
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            DateFormat.yMMM().format(p.month),
+                            style: theme.textTheme.labelLarge,
+                          ),
+                          const SizedBox(height: 4),
+                          _TrendBar(
+                            label: 'Income',
+                            amount: p.income,
+                            most: most,
+                            color: theme.colorScheme.tertiary,
+                          ),
+                          const SizedBox(height: 2),
+                          _TrendBar(
+                            label: 'Spent',
+                            amount: p.spent,
+                            most: most,
+                            color: theme.colorScheme.primary,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
               ],

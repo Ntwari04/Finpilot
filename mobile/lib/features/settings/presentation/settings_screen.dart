@@ -10,6 +10,9 @@ import '../../profile/presentation/profile_providers.dart';
 import '../../outbox/presentation/outbox_providers.dart';
 import '../../push/presentation/push_providers.dart';
 import 'deletion_banner.dart';
+import '../../../app/design_tokens.dart';
+import '../../../shared/widgets/states.dart';
+import '../../../shared/widgets/surfaces.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -131,48 +134,61 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          ListTile(
-            leading: const Icon(Icons.person_outline),
-            title: Text(
-              (profile?.fullName ?? '').isEmpty
-                  ? 'Your account'
-                  : profile!.fullName,
+          GlowCard(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Material(
+              type: MaterialType.transparency,
+              child: ListTile(
+                leading: const IconBubble(Icons.person_outline, size: 52),
+                title: Text(
+                  (profile?.fullName ?? '').isEmpty
+                      ? 'Your account'
+                      : profile!.fullName,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                subtitle: email == null ? null : Text(email),
+              ),
             ),
-            subtitle: email == null ? null : Text(email),
           ),
-          const Divider(),
-          ListTile(
-            leading: const Icon(Icons.notifications_outlined),
-            title: const Text('Reminder settings'),
-            subtitle: const Text(
-              'Bills, debts, goals, days ahead, quiet hours',
+          const SizedBox(height: 8),
+          TileCard(
+            child: ListTile(
+              leading: const IconBubble(Icons.notifications_outlined),
+              title: const Text('Reminder settings'),
+              subtitle: const Text(
+                'Bills, debts, goals, days ahead, quiet hours',
+              ),
+              onTap: () => context.push(Routes.notificationSettings),
             ),
-            onTap: () => context.push(Routes.notificationSettings),
           ),
-          ListTile(
-            leading: const Icon(Icons.logout),
-            title: const Text('Sign out'),
-            enabled: !_busy,
-            onTap: _signOut,
+          TileCard(
+            child: ListTile(
+              leading: const IconBubble(Icons.logout),
+              title: const Text('Sign out'),
+              enabled: !_busy,
+              onTap: _signOut,
+            ),
           ),
           const SizedBox(height: 16),
           if (pending)
             const DeletionBanner()
           else
-            ListTile(
-              leading: Icon(
-                Icons.delete_outline,
-                color: Theme.of(context).colorScheme.error,
+            TileCard(
+              child: ListTile(
+                leading: const IconBubble(
+                  Icons.delete_outline,
+                  color: AppColors.error,
+                ),
+                title: Text(
+                  'Delete account',
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+                subtitle: const Text(
+                  'Read-only for 30 days, then permanently deleted',
+                ),
+                enabled: !_busy,
+                onTap: _deleteAccount,
               ),
-              title: Text(
-                'Delete account',
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-              subtitle: const Text(
-                'Read-only for 30 days, then permanently deleted',
-              ),
-              enabled: !_busy,
-              onTap: _deleteAccount,
             ),
         ],
       ),
