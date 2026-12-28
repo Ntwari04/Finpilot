@@ -2,7 +2,7 @@
 
 Date: 2026-12-28. Code audited: `main` at `173746d`.
 
-**Progress (M1 to M5 approved and done on Windows, 2026-12-28).** The iOS behaviour fixes, the `ios/` project, the app icon, `codemagic.yaml` and iPhone layout tests are in. **The unsigned iOS compile check passed on Codemagic** (commit `6161726`, reported by the owner), after analysis was told to skip build output. **Nothing has run on an iPhone or simulator yet.** The layout tests also found and led to fixes for dropdowns overflowing with long account names and buttons under the home indicator. Sections 1 and 2 describe the code as audited, before these changes. Still open: M6 to M10.
+**Progress (M1 to M5 approved and done on Windows, 2026-12-28).** The iOS behaviour fixes, the `ios/` project, the app icon, `codemagic.yaml` and iPhone layout tests are in. **The unsigned iOS compile check passed on Codemagic** (commit `6161726`, reported by the owner), after analysis was told to skip build output. **Nothing has run on an iPhone or simulator yet.** The `ios-testflight` workflow (M6) is written but has not run; its account setup is in `TESTFLIGHT.md`. The layout tests also found and led to fixes for dropdowns overflowing with long account names and buttons under the home indicator. Sections 1 and 2 describe the code as audited, before these changes. Still open: M6 to M10.
 
 ## 1. Audit
 

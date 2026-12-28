@@ -1,8 +1,8 @@
 # Cloud builds for iOS (there is no Mac). Workflows are started by hand in Codemagic to save build minutes.
 #
 # ios-compile-check needs no Apple account and no secrets: it proves the iOS project builds. The values passed to
-# the app are placeholders, so the output is for checking only and cannot sign in. Signing and TestFlight come later,
-# see docs/IOS_MIGRATION_PLAN.md (step M6). Never put keys or passwords in this file: the repository is public.
+# the app are placeholders, so the output is for checking only and cannot sign in. ios-testflight signs a real build
+# and uploads it to TestFlight; # see docs/TESTFLIGHT.md. Never put keys or passwords in this file: the repository is public.
 workflows:
   ios-compile-check:
     name: iOS compile check (unsigned)
@@ -26,3 +26,53 @@ workflows:
             --dart-define=SUPABASE_ANON_KEY=sb_publishable_compile_check_only
     artifacts:
       - /tmp/xcodebuild_logs/*.log
+
+  ios-testflight:
+    name: iOS TestFlight (signed, internal testers)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      app_store_connect: finpilot-asc # the name given to the API key in Codemagic
+    environment:
+      flutter: 3.44.4
+      xcode: latest
+      groups:
+        - finpilot # SUPABASE_URL and SUPABASE_ANON_KEY (the publishable key)
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: rw.finpilot.finpilot
+    scripts:
+      - name: Check the app configuration
+        script: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "Add SUPABASE_URL and SUPABASE_ANON_KEY to the variable group 'finpilot'."; exit 1
+          fi
+          case "$SUPABASE_ANON_KEY" in
+            sb_publishable_*) ;;
+            *) echo "SUPABASE_ANON_KEY must be the publishable key (sb_publishable_...)."; exit 1 ;;
+          esac
+      - name: Get packages
+        script: cd mobile && flutter pub get
+      - name: Static analysis
+        script: cd mobile && flutter analyze --fatal-infos
+      - name: Tests
+        script: cd mobile && flutter test
+      - name: Set up code signing
+        script: |
+          xcode-project use-profiles --project mobile/ios/Runner.xcodeproj \
+            --custom-export-options='{"testFlightInternalTestingOnly": true}'
+      - name: Build the signed app
+        script: |
+          cd mobile
+          flutter build ipa --release \
+            --build-number="$PROJECT_BUILD_NUMBER" \
+            --export-options-plist=/Users/builder/export_options.plist \
+            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
+            --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" \
+            --dart-define=SIGNUP_OPEN=false
+    artifacts:
+      - mobile/build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration # uploads the build; internal testers get it through TestFlight
