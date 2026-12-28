@@ -115,3 +115,12 @@ Put the project URL and the **publishable** key in `mobile/hosted.defines.json` 
 ```
 `SIGNUP_OPEN` (default true) only hides "Create an account" on the sign-in screen; use `false` when sign-up is closed on the project. The server decides who can sign up.
 then `flutter build apk --release --dart-define-from-file=hosted.defines.json` (or `flutter run --dart-define-from-file=hosted.defines.json`). Release signing is not set up yet (see `docs/HOSTED_SETUP.md`).
+
+## iOS
+
+There is no Mac: iOS builds run on Codemagic from `codemagic.yaml` at the repository root. Connect the repository at
+codemagic.io, then start **iOS compile check (unsigned)** by hand. It needs no Apple account or secrets and only proves
+that the project compiles. Signing, TestFlight and push are later steps in `docs/IOS_MIGRATION_PLAN.md`.
+
+The app icon for both platforms is drawn by `tool/make_icons.py` (needs Pillow).
+
