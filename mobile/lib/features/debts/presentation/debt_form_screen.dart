@@ -8,6 +8,7 @@ import '../../../shared/validation/validators.dart';
 import '../../auth/presentation/auth_scaffold.dart';
 import '../../profile/presentation/profile_providers.dart';
 import '../domain/debt.dart';
+import '../../../shared/widgets/safe_padding.dart';
 import 'debts_providers.dart';
 
 /// Adds a debt, or edits the one named by [debtId].
@@ -134,7 +135,7 @@ class _FormState extends ConsumerState<_Form> {
 
     return SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(24).plusBottomInset(context),
         child: Form(
           autovalidateMode: AutovalidateMode.onUserInteraction,
           key: _formKey,

@@ -12,6 +12,7 @@ import '../../profile/presentation/profile_providers.dart';
 import '../../transactions/presentation/transactions_providers.dart';
 import '../domain/csv_import.dart';
 import '../domain/import_models.dart';
+import '../../../shared/widgets/safe_padding.dart';
 import 'import_providers.dart';
 
 enum _Stage { pick, map, preview, done }
@@ -219,7 +220,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
       ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(24).plusBottomInset(context),
           child: readOnly && _stage != _Stage.done
               ? const Text(
                   'Your account is read-only while deletion is pending, so statements cannot be imported.',

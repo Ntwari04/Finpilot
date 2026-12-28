@@ -21,6 +21,7 @@ import '../../../app/design_tokens.dart';
 import '../../../shared/widgets/finance_art.dart';
 import '../../../shared/widgets/states.dart';
 import '../../../shared/widgets/surfaces.dart';
+import '../../../shared/widgets/safe_padding.dart';
 
 /// Recurring bills and regular income: what is due, what is overdue, and the schedules behind them.
 /// A schedule is only an expectation; nothing is posted until the person records a payment.
@@ -98,7 +99,12 @@ class _Body extends StatelessWidget {
 
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+      padding: const EdgeInsets.fromLTRB(
+        16,
+        8,
+        16,
+        96,
+      ).plusBottomInset(context),
       children: [
         if (overview.items.isEmpty)
           const EmptyState(
@@ -503,6 +509,7 @@ class _PaymentDialogState extends ConsumerState<_PaymentDialog> {
                 const Text('Add an account first to record this.')
               else
                 DropdownButtonFormField<String>(
+                  isExpanded: true,
                   initialValue: selected,
                   decoration: InputDecoration(
                     labelText: income ? 'Received into' : 'Paid from',

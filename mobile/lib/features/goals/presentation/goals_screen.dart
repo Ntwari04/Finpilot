@@ -9,6 +9,7 @@ import '../domain/savings_goal.dart';
 import 'goals_providers.dart';
 import '../../../shared/widgets/states.dart';
 import '../../../shared/widgets/surfaces.dart';
+import '../../../shared/widgets/safe_padding.dart';
 
 /// Savings goals: a target, how much has been set aside, and what would be needed each month.
 /// A goal is a plan; setting money aside here does not move money between accounts.
@@ -66,7 +67,12 @@ class _Body extends StatelessWidget {
 
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+      padding: const EdgeInsets.fromLTRB(
+        16,
+        8,
+        16,
+        96,
+      ).plusBottomInset(context),
       children: [
         if (overview.goals.isEmpty)
           const EmptyState(

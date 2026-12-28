@@ -7,6 +7,7 @@ import '../../../app/router_redirect.dart';
 import '../domain/report.dart';
 import 'reports_providers.dart';
 import '../../../shared/widgets/states.dart';
+import '../../../shared/widgets/safe_padding.dart';
 
 /// The entries that make up one line of a report. They always add up to the figure that was tapped.
 class ReportEntriesScreen extends ConsumerWidget {
@@ -60,7 +61,12 @@ class ReportEntriesScreen extends ConsumerWidget {
           },
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+            padding: const EdgeInsets.fromLTRB(
+              16,
+              8,
+              16,
+              32,
+            ).plusBottomInset(context),
             children: [
               Semantics(
                 header: true,

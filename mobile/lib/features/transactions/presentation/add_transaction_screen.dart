@@ -12,6 +12,7 @@ import '../../accounts/presentation/accounts_providers.dart';
 import '../../auth/presentation/auth_scaffold.dart';
 import '../domain/ledger.dart';
 import '../../outbox/presentation/outbox_providers.dart';
+import '../../../shared/widgets/safe_padding.dart';
 import 'transactions_providers.dart';
 
 class AddTransactionScreen extends ConsumerWidget {
@@ -145,7 +146,7 @@ class _TransactionFormState extends ConsumerState<_TransactionForm> {
 
     return SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(24).plusBottomInset(context),
         child: Form(
           autovalidateMode: AutovalidateMode.onUserInteraction,
           key: _formKey,
@@ -153,6 +154,7 @@ class _TransactionFormState extends ConsumerState<_TransactionForm> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               DropdownButtonFormField<String>(
+                isExpanded: true,
                 initialValue: _accountId,
                 decoration: const InputDecoration(labelText: 'Account'),
                 items: [
@@ -164,6 +166,7 @@ class _TransactionFormState extends ConsumerState<_TransactionForm> {
               ),
               const SizedBox(height: 16),
               DropdownButtonFormField<TransactionType>(
+                isExpanded: true,
                 initialValue: _type,
                 decoration: const InputDecoration(labelText: 'Type'),
                 items: [
@@ -199,6 +202,7 @@ class _TransactionFormState extends ConsumerState<_TransactionForm> {
               ),
               const SizedBox(height: 16),
               DropdownButtonFormField<String?>(
+                isExpanded: true,
                 key: ValueKey('category-$wanted'),
                 initialValue: _categoryId,
                 decoration: const InputDecoration(

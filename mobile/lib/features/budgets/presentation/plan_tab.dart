@@ -19,6 +19,7 @@ import '../domain/budget.dart';
 import 'budget_editors.dart';
 import 'budget_providers.dart';
 import '../../../shared/widgets/label_value_row.dart';
+import '../../../shared/widgets/safe_padding.dart';
 
 /// The monthly plan: what came in, where it is assigned, and how much of each category is used.
 class PlanTab extends ConsumerWidget {
@@ -122,7 +123,12 @@ class _PlanBody extends ConsumerWidget {
 
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+      padding: const EdgeInsets.fromLTRB(
+        16,
+        8,
+        16,
+        96,
+      ).plusBottomInset(context),
       children: [
         _SummaryCard(status: status, readOnly: readOnly),
         const SizedBox(height: 12),

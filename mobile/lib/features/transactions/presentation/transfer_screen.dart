@@ -11,6 +11,7 @@ import '../../accounts/domain/account.dart';
 import '../../accounts/presentation/accounts_providers.dart';
 import '../../auth/presentation/auth_scaffold.dart';
 import '../../outbox/presentation/outbox_providers.dart';
+import '../../../shared/widgets/safe_padding.dart';
 import 'transactions_providers.dart';
 
 class TransferScreen extends ConsumerWidget {
@@ -139,7 +140,7 @@ class _TransferFormState extends ConsumerState<_TransferForm> {
 
     return SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(24).plusBottomInset(context),
         child: Form(
           autovalidateMode: AutovalidateMode.onUserInteraction,
           key: _formKey,
@@ -147,6 +148,7 @@ class _TransferFormState extends ConsumerState<_TransferForm> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               DropdownButtonFormField<String>(
+                isExpanded: true,
                 initialValue: _fromId,
                 decoration: InputDecoration(
                   labelText: 'From',
@@ -160,6 +162,7 @@ class _TransferFormState extends ConsumerState<_TransferForm> {
               ),
               const SizedBox(height: 16),
               DropdownButtonFormField<String>(
+                isExpanded: true,
                 initialValue: _toId,
                 decoration: const InputDecoration(labelText: 'To'),
                 items: [

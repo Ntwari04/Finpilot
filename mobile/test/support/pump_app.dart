@@ -28,8 +28,9 @@ Future<void> pumpApp(
   required FakeAuthRepository auth,
   required FakeProfileRepository profile,
   LedgerFixture? ledger,
+  Size size = const Size(800, 1600),
 }) async {
-  tester.view.physicalSize = const Size(800, 1600);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
 

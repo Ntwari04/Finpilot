@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../app/design_tokens.dart';
 import '../../../shared/widgets/finance_art.dart';
+import '../../../shared/widgets/safe_padding.dart';
 
 /// Shared layout for the sign-in, registration and password-reset screens.
 class AuthScaffold extends StatelessWidget {
@@ -24,7 +25,7 @@ class AuthScaffold extends StatelessWidget {
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(24).plusBottomInset(context),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
               child: Column(

@@ -18,6 +18,7 @@ import 'debts_providers.dart';
 import 'debts_screen.dart';
 import '../../../shared/widgets/states.dart';
 import '../../../shared/widgets/surfaces.dart';
+import '../../../shared/widgets/safe_padding.dart';
 
 /// One debt: what is owed, what has been paid, and the payment history.
 class DebtDetailScreen extends ConsumerWidget {
@@ -99,7 +100,7 @@ class _DetailState extends ConsumerState<_Detail> {
       },
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(16).plusBottomInset(context),
         children: [
           DebtCard(debt: d),
           const SizedBox(height: 8),
@@ -373,6 +374,7 @@ class _PaymentDialogState extends ConsumerState<_PaymentDialog> {
                 const Text('Add an account first to record this.')
               else
                 DropdownButtonFormField<String>(
+                  isExpanded: true,
                   initialValue: selected,
                   decoration: const InputDecoration(labelText: 'Paid from'),
                   items: [

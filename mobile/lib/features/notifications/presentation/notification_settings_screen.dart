@@ -6,6 +6,7 @@ import '../../auth/presentation/auth_scaffold.dart';
 import '../../profile/presentation/profile_providers.dart';
 import '../domain/app_notification.dart';
 import '../../push/presentation/push_providers.dart';
+import '../../../shared/widgets/safe_padding.dart';
 import 'notifications_providers.dart';
 
 /// Which reminders to create, how many days ahead, and quiet hours.
@@ -102,7 +103,7 @@ class _SettingsState extends ConsumerState<_Settings> {
     final sameTimes = _p.quietStart == _p.quietEnd;
 
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(16).plusBottomInset(context),
       children: [
         const _PushSection(),
         const Divider(height: 32),
@@ -152,6 +153,7 @@ class _SettingsState extends ConsumerState<_Settings> {
         ),
         const SizedBox(height: 8),
         DropdownButtonFormField<int>(
+          isExpanded: true,
           initialValue: _p.leadDays,
           decoration: const InputDecoration(labelText: 'Remind me'),
           items: [

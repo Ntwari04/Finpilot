@@ -11,6 +11,7 @@ import '../../profile/presentation/profile_providers.dart';
 import '../../reports/presentation/reports_providers.dart';
 import '../../transactions/presentation/transactions_providers.dart';
 import '../domain/detected_transaction.dart';
+import '../../../shared/widgets/safe_padding.dart';
 import 'detections_providers.dart';
 
 /// Mobile-money transactions noticed on the phone, waiting for the person (pending only).
@@ -131,7 +132,12 @@ class _DetectionsScreenState extends ConsumerState<DetectionsScreen> {
         },
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+          padding: const EdgeInsets.fromLTRB(
+            16,
+            8,
+            16,
+            32,
+          ).plusBottomInset(context),
           children: [
             Card(
               child: Padding(

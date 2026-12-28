@@ -13,6 +13,7 @@ import 'deletion_banner.dart';
 import '../../../app/design_tokens.dart';
 import '../../../shared/widgets/states.dart';
 import '../../../shared/widgets/surfaces.dart';
+import '../../../shared/widgets/safe_padding.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -135,7 +136,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           GlowCard(
-            padding: const EdgeInsets.symmetric(vertical: 8),
+            padding: const EdgeInsets.symmetric(
+              vertical: 8,
+            ).plusBottomInset(context),
             child: Material(
               type: MaterialType.transparency,
               child: ListTile(

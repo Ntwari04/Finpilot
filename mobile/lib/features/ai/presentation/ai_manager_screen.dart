@@ -15,6 +15,7 @@ import 'ai_providers.dart';
 import '../../../shared/widgets/finance_art.dart';
 import '../../../shared/widgets/states.dart';
 import '../../../shared/widgets/surfaces.dart';
+import '../../../shared/widgets/safe_padding.dart';
 
 /// The AI Manager (UI-023) and its approval centre (UI-028).
 /// It only suggests. Nothing changes until the person approves, and approving can only set an entry's category,
@@ -144,7 +145,12 @@ class _AiManagerScreenState extends ConsumerState<AiManagerScreen> {
         },
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+          padding: const EdgeInsets.fromLTRB(
+            16,
+            8,
+            16,
+            32,
+          ).plusBottomInset(context),
           children: [
             Card(
               child: ListTile(

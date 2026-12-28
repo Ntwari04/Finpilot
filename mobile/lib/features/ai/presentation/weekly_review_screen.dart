@@ -8,6 +8,7 @@ import '../../../app/router_redirect.dart';
 import '../domain/weekly_review.dart';
 import 'ai_providers.dart';
 import '../../../shared/widgets/states.dart';
+import '../../../shared/widgets/safe_padding.dart';
 
 /// The weekly review. Every sentence is written by the database from its own figures, labelled as recorded,
 /// forecast, something to check, or a limit of the data, and says how many records it rests on.
@@ -93,7 +94,12 @@ class _Body extends StatelessWidget {
 
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+      padding: const EdgeInsets.fromLTRB(
+        16,
+        8,
+        16,
+        32,
+      ).plusBottomInset(context),
       children: [
         Row(
           children: [

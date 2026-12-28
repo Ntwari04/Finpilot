@@ -13,6 +13,7 @@ import '../../profile/presentation/profile_providers.dart';
 import '../../transactions/domain/ledger.dart';
 import '../../transactions/presentation/transactions_providers.dart';
 import '../domain/recurring.dart';
+import '../../../shared/widgets/safe_padding.dart';
 import 'bills_providers.dart';
 
 /// Creates a schedule, or edits the one named by [itemId].
@@ -214,7 +215,7 @@ class _FormState extends ConsumerState<_Form> {
 
     return SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(24).plusBottomInset(context),
         child: Form(
           autovalidateMode: AutovalidateMode.onUserInteraction,
           key: _formKey,
@@ -270,6 +271,7 @@ class _FormState extends ConsumerState<_Form> {
               ),
               const SizedBox(height: 16),
               DropdownButtonFormField<RecurringFrequency>(
+                isExpanded: true,
                 initialValue: _frequency,
                 decoration: const InputDecoration(labelText: 'How often'),
                 items: [
@@ -293,6 +295,7 @@ class _FormState extends ConsumerState<_Form> {
               ),
               const SizedBox(height: 16),
               DropdownButtonFormField<String?>(
+                isExpanded: true,
                 initialValue: accountIds.contains(_accountId)
                     ? _accountId
                     : null,
@@ -315,6 +318,7 @@ class _FormState extends ConsumerState<_Form> {
               ),
               const SizedBox(height: 16),
               DropdownButtonFormField<String?>(
+                isExpanded: true,
                 key: ValueKey('category-$wanted'),
                 initialValue: options.any((c) => c.id == _categoryId)
                     ? _categoryId

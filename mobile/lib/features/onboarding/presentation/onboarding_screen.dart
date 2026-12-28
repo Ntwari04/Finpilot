@@ -6,6 +6,7 @@ import '../../../shared/widgets/finance_art.dart';
 import '../../../shared/widgets/surfaces.dart';
 import '../../profile/domain/profile_repository.dart';
 import '../../profile/presentation/profile_providers.dart';
+import '../../../shared/widgets/safe_padding.dart';
 
 class _OnboardingPage {
   const _OnboardingPage(this.art, this.title, this.body);
@@ -121,7 +122,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     builder: (context, box) => SingleChildScrollView(
                       // The artwork's glow reaches past its box.
                       clipBehavior: Clip.none,
-                      padding: const EdgeInsets.symmetric(horizontal: 28),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 28,
+                      ).plusBottomInset(context),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [

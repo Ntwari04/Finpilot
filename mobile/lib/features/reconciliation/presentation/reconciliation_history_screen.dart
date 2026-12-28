@@ -8,6 +8,7 @@ import 'reconciliation_providers.dart';
 import '../../../shared/widgets/finance_art.dart';
 import '../../../shared/widgets/states.dart';
 import '../../../shared/widgets/surfaces.dart';
+import '../../../shared/widgets/safe_padding.dart';
 
 final _dateFormat = DateFormat.yMMMd().add_jm();
 
@@ -34,7 +35,7 @@ class ReconciliationHistoryScreen extends ConsumerWidget {
         data: (runs) => runs.isEmpty
             ? Center(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(24),
+                  padding: const EdgeInsets.all(24).plusBottomInset(context),
                   child: const EmptyState(
                     art: FinanceArtKind.ledger,
                     'No balance checks yet. Use "Check balance" on the account to compare it with your bank or statement.',
@@ -42,7 +43,12 @@ class ReconciliationHistoryScreen extends ConsumerWidget {
                 ),
               )
             : ListView.builder(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                padding: const EdgeInsets.fromLTRB(
+                  16,
+                  8,
+                  16,
+                  32,
+                ).plusBottomInset(context),
                 itemCount: runs.length,
                 itemBuilder: (context, i) =>
                     TileCard(child: _RunTile(run: runs[i])),

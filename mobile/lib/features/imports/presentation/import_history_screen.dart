@@ -7,6 +7,7 @@ import 'import_providers.dart';
 import '../../../shared/widgets/finance_art.dart';
 import '../../../shared/widgets/states.dart';
 import '../../../shared/widgets/surfaces.dart';
+import '../../../shared/widgets/safe_padding.dart';
 
 final _dateFormat = DateFormat.yMMMd().add_jm();
 
@@ -32,7 +33,7 @@ class ImportHistoryScreen extends ConsumerWidget {
         data: (batches) => batches.isEmpty
             ? Center(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(24),
+                  padding: const EdgeInsets.all(24).plusBottomInset(context),
                   child: const EmptyState(
                     art: FinanceArtKind.ledger,
                     'No imports yet. Use "Import statement" on the account to add transactions from a CSV file.',
@@ -40,7 +41,12 @@ class ImportHistoryScreen extends ConsumerWidget {
                 ),
               )
             : ListView.builder(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                padding: const EdgeInsets.fromLTRB(
+                  16,
+                  8,
+                  16,
+                  32,
+                ).plusBottomInset(context),
                 itemCount: batches.length,
                 itemBuilder: (context, i) =>
                     TileCard(child: _BatchTile(batch: batches[i])),

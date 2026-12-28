@@ -15,6 +15,7 @@ import '../../transactions/presentation/transactions_providers.dart';
 import '../domain/reconciliation.dart';
 import 'reconciliation_providers.dart';
 import '../../../shared/widgets/label_value_row.dart';
+import '../../../shared/widgets/safe_padding.dart';
 
 enum _Stage { enter, review, done }
 
@@ -148,7 +149,7 @@ class _ReconcileScreenState extends ConsumerState<ReconcileScreen> {
       ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(24).plusBottomInset(context),
           child: readOnly && _stage != _Stage.done
               ? const Text(
                   'Your account is read-only while deletion is pending, so balances cannot be checked.',

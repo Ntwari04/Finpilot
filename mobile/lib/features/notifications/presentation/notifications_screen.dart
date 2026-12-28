@@ -12,6 +12,7 @@ import '../../../app/design_tokens.dart';
 import '../../../shared/widgets/finance_art.dart';
 import '../../../shared/widgets/states.dart';
 import '../../../shared/widgets/surfaces.dart';
+import '../../../shared/widgets/safe_padding.dart';
 
 /// Reminders for bills, debt payments and savings-goal dates. They are records kept by the database; nothing
 /// here moves money.
@@ -102,7 +103,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
           },
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(16).plusBottomInset(context),
             children: [
               if (o.items.isEmpty)
                 const EmptyState(

@@ -11,6 +11,7 @@ import '../../../shared/widgets/surfaces.dart';
 import '../domain/report.dart';
 import 'reports_providers.dart';
 import '../../../shared/widgets/label_value_row.dart';
+import '../../../shared/widgets/safe_padding.dart';
 
 /// Where the month's money went and came from, with every line opening the entries behind it.
 /// The database computes every figure; this screen only shows them.
@@ -121,7 +122,12 @@ class _Body extends StatelessWidget {
     final theme = Theme.of(context);
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+      padding: const EdgeInsets.fromLTRB(
+        16,
+        8,
+        16,
+        32,
+      ).plusBottomInset(context),
       children: [
         if (r != null) ...[
           _OverviewCard(report: r),

@@ -12,6 +12,7 @@ import '../../notifications/presentation/notifications_providers.dart';
 import '../../outbox/presentation/pending_widgets.dart';
 import '../../profile/presentation/profile_providers.dart';
 import '../../settings/presentation/deletion_banner.dart';
+import '../../../shared/widgets/safe_padding.dart';
 import 'balance_hero.dart';
 import 'dashboard_cards.dart';
 import 'recent_activity_card.dart';
@@ -49,7 +50,7 @@ class OverviewTab extends ConsumerWidget {
       },
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(16).plusBottomInset(context),
         children: [
           if (profile?.deletionScheduledFor != null) const DeletionBanner(),
           const PendingSyncBanner(),

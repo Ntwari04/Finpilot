@@ -11,6 +11,7 @@ import '../../accounts/presentation/accounts_providers.dart';
 import '../../auth/presentation/auth_scaffold.dart';
 import '../../profile/presentation/profile_providers.dart';
 import '../domain/savings_goal.dart';
+import '../../../shared/widgets/safe_padding.dart';
 import 'goals_providers.dart';
 
 /// Creates a goal, or edits the one named by [goalId].
@@ -147,7 +148,7 @@ class _FormState extends ConsumerState<_Form> {
 
     return SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(24).plusBottomInset(context),
         child: Form(
           autovalidateMode: AutovalidateMode.onUserInteraction,
           key: _formKey,
@@ -203,6 +204,7 @@ class _FormState extends ConsumerState<_Form> {
               ),
               const SizedBox(height: 16),
               DropdownButtonFormField<String?>(
+                isExpanded: true,
                 initialValue: accountIds.contains(_accountId)
                     ? _accountId
                     : null,

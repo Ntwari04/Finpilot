@@ -7,6 +7,7 @@ import '../../../shared/money/money.dart';
 import '../../../shared/validation/validators.dart';
 import '../../auth/presentation/auth_scaffold.dart';
 import '../domain/account.dart';
+import '../../../shared/widgets/safe_padding.dart';
 import 'accounts_providers.dart';
 
 class AddAccountScreen extends ConsumerStatefulWidget {
@@ -63,7 +64,7 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
       appBar: AppBar(title: const Text('Add account')),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(24).plusBottomInset(context),
           child: Form(
             autovalidateMode: AutovalidateMode.onUserInteraction,
             key: _formKey,
@@ -79,6 +80,7 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
                 ),
                 const SizedBox(height: 16),
                 DropdownButtonFormField<AccountType>(
+                  isExpanded: true,
                   initialValue: _type,
                   decoration: const InputDecoration(labelText: 'Type'),
                   items: [

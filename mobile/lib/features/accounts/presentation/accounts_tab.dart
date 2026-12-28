@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../app/router_redirect.dart';
 import '../../outbox/presentation/pending_widgets.dart';
 import '../../profile/presentation/profile_providers.dart';
+import '../../../shared/widgets/safe_padding.dart';
 import 'account_tile.dart';
 import 'accounts_providers.dart';
 
@@ -79,7 +80,12 @@ class AccountsTab extends ConsumerWidget {
           },
           child: ListView.builder(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+            padding: const EdgeInsets.fromLTRB(
+              16,
+              8,
+              16,
+              96,
+            ).plusBottomInset(context),
             itemCount: list.length,
             itemBuilder: (context, i) => Card(
               child: AccountTile(

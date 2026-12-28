@@ -8,6 +8,7 @@ import 'entry_sheet.dart';
 import 'entry_tile.dart';
 import 'transactions_providers.dart';
 import '../../../shared/widgets/states.dart';
+import '../../../shared/widgets/safe_padding.dart';
 
 /// The activity list for all accounts ([accountId] null) or one account, newest first, with a "Load more"
 /// button for older entries. An optional [header] scrolls with the list.
@@ -63,7 +64,7 @@ class ActivityList extends ConsumerWidget {
         child: CircularProgressIndicator(semanticsLabel: 'Loading activity'),
       ),
       error: (error, _) => ListView(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(24).plusBottomInset(context),
         children: [
           ?lead,
           const SizedBox(height: 24),

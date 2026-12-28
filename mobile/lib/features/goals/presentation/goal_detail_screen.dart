@@ -16,6 +16,7 @@ import 'goals_providers.dart';
 import 'goals_screen.dart';
 import '../../../shared/widgets/states.dart';
 import '../../../shared/widgets/surfaces.dart';
+import '../../../shared/widgets/safe_padding.dart';
 
 /// One goal: progress, what to do with it, and its history.
 class GoalDetailScreen extends ConsumerWidget {
@@ -97,7 +98,7 @@ class _DetailState extends ConsumerState<_Detail> {
       },
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(16).plusBottomInset(context),
         children: [
           GoalCard(goal: g),
           const SizedBox(height: 4),

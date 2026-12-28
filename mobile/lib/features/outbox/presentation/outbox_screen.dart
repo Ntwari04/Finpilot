@@ -6,6 +6,7 @@ import '../../../shared/widgets/amount_text.dart';
 import '../../accounts/presentation/accounts_providers.dart';
 import '../../profile/presentation/profile_providers.dart';
 import '../domain/outbox_item.dart';
+import '../../../shared/widgets/safe_padding.dart';
 import 'outbox_providers.dart';
 import 'pending_widgets.dart';
 
@@ -43,7 +44,7 @@ class OutboxScreen extends ConsumerWidget {
               ),
             )
           : ListView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(16).plusBottomInset(context),
               children: [
                 const PendingSyncBanner(),
                 const SizedBox(height: 8),

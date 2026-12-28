@@ -10,6 +10,7 @@ import 'debts_providers.dart';
 import '../../../shared/widgets/finance_art.dart';
 import '../../../shared/widgets/states.dart';
 import '../../../shared/widgets/surfaces.dart';
+import '../../../shared/widgets/safe_padding.dart';
 
 /// Debts: what is still owed, what has been paid off, and when the next payment is due.
 /// A payment is recorded as an ordinary expense; interest and fees never change what is owed.
@@ -68,7 +69,12 @@ class _Body extends StatelessWidget {
 
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+      padding: const EdgeInsets.fromLTRB(
+        16,
+        8,
+        16,
+        96,
+      ).plusBottomInset(context),
       children: [
         if (overview.debts.isEmpty)
           const EmptyState(
