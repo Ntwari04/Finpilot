@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart';
 
 import '../../app/design_tokens.dart';
 
@@ -55,4 +55,25 @@ class AmbientPageTransitionsBuilder extends PageTransitionsBuilder {
       ),
     );
   }
+}
+
+/// The same background with the native iOS transition, which carries the swipe-from-the-edge back gesture.
+class AmbientCupertinoTransitionsBuilder
+    extends CupertinoPageTransitionsBuilder {
+  const AmbientCupertinoTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => super.buildTransitions<T>(
+    route,
+    context,
+    animation,
+    secondaryAnimation,
+    AmbientBackground(child: child),
+  );
 }

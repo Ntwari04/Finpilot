@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 
 import '../../../core/errors/data_failure.dart';
 import '../domain/push.dart';
+import '../../../core/security/app_secure_storage.dart';
 
 class SupabasePushRepository implements PushRepository {
   SupabasePushRepository(this._client);
@@ -39,7 +40,7 @@ class SupabasePushRepository implements PushRepository {
 /// The choice is kept in the platform keystore with the other small per-phone settings.
 class SecurePushChoiceStore implements PushChoiceStore {
   SecurePushChoiceStore({FlutterSecureStorage? storage})
-    : _storage = storage ?? const FlutterSecureStorage();
+    : _storage = storage ?? appSecureStorage;
 
   static const _name = 'finpilot.push.enabled';
   final FlutterSecureStorage _storage;

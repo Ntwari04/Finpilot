@@ -9,6 +9,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'app/app.dart';
 import 'core/config/app_config.dart';
 import 'core/network/timeout_http_client.dart';
+import 'core/security/app_secure_storage.dart';
+import 'core/security/fresh_install.dart';
 import 'core/security/secure_session_storage.dart';
 import 'features/accounts/data/supabase_accounts_repository.dart';
 import 'features/accounts/presentation/accounts_providers.dart';
@@ -55,6 +57,14 @@ Future<void> main() async {
     return;
   }
 
+  final supportDir = await getApplicationSupportDirectory();
+  if (Platform.isIOS) {
+    await clearKeychainAfterReinstall(
+      directory: supportDir,
+      storage: appSecureStorage,
+    );
+  }
+
   await Supabase.initialize(
     url: config.supabaseUrl,
     publishableKey: config.supabaseAnonKey,
@@ -65,7 +75,6 @@ Future<void> main() async {
 
   // Entries saved while offline live in an encrypted file in the app's private folder; the key is in the
   // platform keystore.
-  final supportDir = await getApplicationSupportDirectory();
   final outboxStore = EncryptedFileOutboxStore(
     directory: Directory('${supportDir.path}${Platform.pathSeparator}outbox'),
     keys: SecureOutboxKeyStore(),

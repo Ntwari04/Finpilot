@@ -98,7 +98,7 @@ class AppTheme {
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {
           TargetPlatform.android: AmbientPageTransitionsBuilder(),
-          TargetPlatform.iOS: AmbientPageTransitionsBuilder(),
+          TargetPlatform.iOS: AmbientCupertinoTransitionsBuilder(),
           TargetPlatform.windows: AmbientPageTransitionsBuilder(),
           TargetPlatform.macOS: AmbientPageTransitionsBuilder(),
           TargetPlatform.linux: AmbientPageTransitionsBuilder(),

@@ -5,11 +5,12 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../domain/connectivity_monitor.dart';
 import '../domain/outbox_store.dart';
+import '../../../core/security/app_secure_storage.dart';
 
 /// Keeps the outbox encryption key in the platform keystore (Android Keystore-backed storage).
 class SecureOutboxKeyStore implements OutboxKeyStore {
   SecureOutboxKeyStore({FlutterSecureStorage? storage})
-    : _storage = storage ?? const FlutterSecureStorage();
+    : _storage = storage ?? appSecureStorage;
 
   static const _name = 'finpilot.outbox.key';
   final FlutterSecureStorage _storage;

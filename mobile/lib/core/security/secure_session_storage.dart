@@ -1,11 +1,13 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'app_secure_storage.dart';
+
 /// Persists the Supabase session (access and refresh tokens) in the platform keystore instead of plain
 /// SharedPreferences. Signing out calls [removePersistedSession], which clears it.
 class SecureSessionStorage extends LocalStorage {
   SecureSessionStorage({FlutterSecureStorage? storage})
-    : _storage = storage ?? const FlutterSecureStorage();
+    : _storage = storage ?? appSecureStorage;
 
   static const _key = 'finpilot.supabase.session';
   final FlutterSecureStorage _storage;
