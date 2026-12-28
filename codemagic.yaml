@@ -2,7 +2,8 @@
 #
 # ios-compile-check needs no Apple account and no secrets: it proves the iOS project builds. The values passed to
 # the app are placeholders, so the output is for checking only and cannot sign in. ios-testflight signs a real build
-# and uploads it to TestFlight; # see docs/TESTFLIGHT.md. Never put keys or passwords in this file: the repository is public.
+# and uploads it to TestFlight,
+# see docs/TESTFLIGHT.md. Never put keys or passwords in this file: the repository is public.
 workflows:
   ios-compile-check:
     name: iOS compile check (unsigned)
