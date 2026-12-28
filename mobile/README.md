@@ -121,7 +121,8 @@ then `flutter build apk --release --dart-define-from-file=hosted.defines.json` (
 There is no Mac: iOS builds run on Codemagic from `codemagic.yaml` at the repository root. Connect the repository at
 codemagic.io, then start **iOS compile check (unsigned)** by hand. It needs no Apple account or secrets and only proves
 that the project compiles. **iOS TestFlight** signs a real build and uploads it; set up the accounts first, see
-`docs/TESTFLIGHT.md`.
+`docs/TESTFLIGHT.md`. Without a paid Apple account,
+**iOS unsigned IPA** plus sideloading works for personal testing, see `docs/SIDELOAD.md`.
 
 The app icon for both platforms is drawn by `tool/make_icons.py` (needs Pillow).
 

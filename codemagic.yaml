@@ -3,7 +3,8 @@
 # ios-compile-check needs no Apple account and no secrets: it proves the iOS project builds. The values passed to
 # the app are placeholders, so the output is for checking only and cannot sign in. ios-testflight signs a real build
 # and uploads it to TestFlight,
-# see docs/TESTFLIGHT.md. Never put keys or passwords in this file: the repository is public.
+# see docs/TESTFLIGHT.md. ios-sideload-ipa needs no paid Apple account, see docs/SIDELOAD.md. Never put keys or
+# passwords in this file: the repository is public.
 workflows:
   ios-compile-check:
     name: iOS compile check (unsigned)
@@ -77,3 +78,45 @@ workflows:
     publishing:
       app_store_connect:
         auth: integration # uploads the build; internal testers get it through TestFlight
+
+  ios-sideload-ipa:
+    name: iOS unsigned IPA (sideload with a free Apple ID)
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    environment:
+      flutter: 3.44.4
+      xcode: latest
+      groups:
+        - finpilot # SUPABASE_URL and SUPABASE_ANON_KEY (the publishable key)
+    scripts:
+      - name: Check the app configuration
+        script: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "Add SUPABASE_URL and SUPABASE_ANON_KEY to the variable group 'finpilot'."; exit 1
+          fi
+          case "$SUPABASE_ANON_KEY" in
+            sb_publishable_*) ;;
+            *) echo "SUPABASE_ANON_KEY must be the publishable key (sb_publishable_...)."; exit 1 ;;
+          esac
+      - name: Get packages
+        script: cd mobile && flutter pub get
+      - name: Static analysis
+        script: cd mobile && flutter analyze --fatal-infos
+      - name: Tests
+        script: cd mobile && flutter test
+      - name: Build without signing
+        script: |
+          cd mobile
+          flutter build ios --release --no-codesign \
+            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
+            --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" \
+            --dart-define=SIGNUP_OPEN=false
+      - name: Package as IPA
+        script: |
+          cd mobile/build/ios
+          mkdir -p Payload ipa
+          cp -R iphoneos/Runner.app Payload/
+          zip -qry ipa/FinPilot-unsigned.ipa Payload
+    artifacts:
+      - mobile/build/ios/ipa/FinPilot-unsigned.ipa
+      - /tmp/xcodebuild_logs/*.log
