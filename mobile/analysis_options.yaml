@@ -1,1 +1,7 @@
 include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  # On a Mac, Flutter copies plugin packages, with their examples and tests, into build/ios/SourcePackages.
+  # They are not our code and do not resolve here.
+  exclude:
+    - build/**
