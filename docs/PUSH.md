@@ -47,7 +47,7 @@ The app ships with `NoPushService`: the settings screen says "Push messages are 
 5. **Tell me when 1 to 4 are done.** Then I add the Firebase client to the app: `firebase_core` and `firebase_messaging`, the Google services Gradle plugin, a `FirebasePushService` implementing `PushService` (permission on Android 13+, token, refresh, delete), a `reminders` notification channel, and the override in `main()`. Then test on a real phone: register, receive during the day, held during quiet hours, not received after sign-out, token rotation, app killed.
 
 ## iPhone (not built yet)
-Status: the database (`device_tokens.platform` accepts `ios`), the app (`Platform.isIOS` picks `ios` when registering) and the sender (an `apns` block with priority 10 and the default sound, covered by a test) are ready. The app has no `ios/` project, no Firebase iOS configuration and no Apple push key, and none of this has run on an iPhone. Installing on an iPhone also needs a Mac; Windows cannot build iOS apps.
+Status: the database (`device_tokens.platform` accepts `ios`), the app (`Platform.isIOS` picks `ios` when registering) and the sender (an `apns` block with priority 10 and the default sound, covered by a test) are ready. The `ios/` project compiles on Codemagic (unsigned). There is still no Firebase iOS configuration or Apple push key, and none of this has run on an iPhone. Signed installs go through Codemagic and TestFlight, see `IOS_MIGRATION_PLAN.md` (M6, M7); the Mac steps below are only needed if a Mac is ever used.
 
 What you do (Apple side):
 1. **Apple Developer account** (paid, about 99 US dollars a year; approval can take a day or two). A free account can install on your own phone, but the install expires after 7 days and push does not work.
