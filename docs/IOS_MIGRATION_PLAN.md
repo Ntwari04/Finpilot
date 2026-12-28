@@ -1,6 +1,8 @@
 # FinPilot on iOS: audit, compatibility assessment and migration plan
 
-Date: 2026-12-28. Code audited: `main` at `173746d`. Status: **awaiting approval. No application file has been changed.**
+Date: 2026-12-28. Code audited: `main` at `173746d`.
+
+**Progress (M1 to M5 approved and done on Windows, 2026-12-28).** The iOS behaviour fixes, the `ios/` project, the app icon, `codemagic.yaml` and iPhone layout tests are in. **Nothing has been compiled or run on iOS yet**: the first Codemagic build is still to be done. The layout tests also found and led to fixes for dropdowns overflowing with long account names and buttons under the home indicator. Sections 1 and 2 describe the code as audited, before these changes. Still open: M6 to M10.
 
 ## 1. Audit
 
