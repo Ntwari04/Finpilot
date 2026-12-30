@@ -13,7 +13,9 @@ create function auth.uid() returns uuid language sql stable as $$
 $$;
 
 create schema extensions;
-grant usage on schema auth, extensions, public to anon, authenticated;
+-- Supabase keeps pgcrypto here, not in public; the security audit counts the functions in public.
+create extension if not exists pgcrypto with schema extensions;
+grant usage on schema auth, extensions, public to anon, authenticated, service_role;
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
 

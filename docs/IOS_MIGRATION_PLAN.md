@@ -41,7 +41,7 @@ This plan keeps the existing design: it does not add SQLite or investment monito
 
 Not run: the concurrency, load and backup drills (CI runs them when `supabase/` changes), and any test on a physical phone.
 
-Two notes. On the everyday local database, which holds test data, two pgTAP files fail; on a clean one all pass. `scripts/run-db-tests.sh` (the no-CLI runner) is out of date: its test stand-in lacks `matches` and `throws_ok`.
+Two notes. On the everyday local database, which holds test data, two pgTAP files fail; on a clean one all pass. `scripts/run-db-tests.sh` (the no-CLI runner) was repaired afterwards and passes all 1,487.
 
 ### 1.5 Android release gaps found
 - Release builds are **signed with the debug key**. Google Play will not accept them.
@@ -108,6 +108,8 @@ Nothing below starts until you approve it. Each step is its own commit, with tes
 | M10 | App Store and Play listings (only if you want public release) | store material | Submitted | privacy policy page, screenshots, review demo account |
 
 M1 to M5 need no Apple account. Start Apple enrolment now, since approval takes time.
+
+**M8 status:** release signing is in the Gradle file and the key script is written ([ANDROID_RELEASE.md](ANDROID_RELEASE.md)). The owner still has to create the key; no Codemagic AAB workflow has been added.
 
 **M8 warning:** a new signing key means the current debug-signed Android install must be removed before the new one installs. Data on the server is unaffected; send any queued offline entries first.
 
