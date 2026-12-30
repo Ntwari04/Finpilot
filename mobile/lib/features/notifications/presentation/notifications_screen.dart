@@ -43,16 +43,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       }
     }
     if (!mounted) return;
-    switch (n.entityType) {
-      case 'debt':
-        context.push(Routes.debt(n.entityId));
-      case 'savings_goal':
-        context.push(Routes.goal(n.entityId));
-      case 'budget_allocation':
-        context.push(Routes.reports);
-      default:
-        context.push(Routes.bills);
-    }
+    context.push(Routes.forReminder(n.entityType, n.entityId));
   }
 
   Future<void> _markAll() async {

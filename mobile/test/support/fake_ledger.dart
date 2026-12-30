@@ -2743,6 +2743,15 @@ class FakePushService implements PushService {
 
   @override
   Future<void> forgetToken() async => forgotten = true;
+
+  final tapped = StreamController<PushTap>.broadcast();
+  PushTap? startedBy;
+
+  @override
+  Stream<PushTap> get taps => tapped.stream;
+
+  @override
+  Future<PushTap?> launchTap() async => startedBy;
 }
 
 class FakePushRepository implements PushRepository {

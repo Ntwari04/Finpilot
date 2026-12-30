@@ -42,4 +42,20 @@ class FirebasePushService implements PushService {
 
   @override
   Future<void> forgetToken() => _messaging.deleteToken();
+
+  @override
+  Stream<PushTap> get taps => FirebaseMessaging.onMessageOpenedApp
+      .map((message) => PushTap.fromData(message.data))
+      .where((tap) => tap != null)
+      .cast<PushTap>();
+
+  @override
+  Future<PushTap?> launchTap() async {
+    try {
+      final message = await _messaging.getInitialMessage();
+      return message == null ? null : PushTap.fromData(message.data);
+    } catch (_) {
+      return null;
+    }
+  }
 }

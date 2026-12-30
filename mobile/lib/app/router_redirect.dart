@@ -40,6 +40,16 @@ class Routes {
   static const reportEntriesPath = '/reports/entries';
 
   static String accountDetail(String id) => '/accounts/$id';
+
+  /// Where a reminder about [entityType] leads, from the inbox or a tapped notification.
+  static String forReminder(String entityType, String entityId) =>
+      switch (entityType) {
+        'debt' => debt(entityId),
+        'savings_goal' => goal(entityId),
+        'budget_allocation' => reports,
+        'recurring_occurrence' => bills,
+        _ => notifications,
+      };
   static String billEdit(String id) => '/bills/$id';
   static String goal(String id) => '/goals/$id';
   static String goalEdit(String id) => '/goals/$id/edit';

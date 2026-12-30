@@ -25,6 +25,7 @@ Rules enforced in the database (`022_push_delivery.sql`, `017_push_delivery.test
 | Piece | Where | Verified |
 |---|---|---|
 | Tables, client and sender functions | `supabase/migrations/022_push_delivery.sql` | pgTAP, mutation-checked |
+| Tapping a notification opens its bill, debt, goal or budget report | `mobile/lib/app/push_taps.dart` | widget tests; not yet tried on a device |
 | Sender | `supabase/functions/send-push/` (`index.ts`, `fcm.ts`) | logic unit-tested with `node --test supabase/functions/send-push/fcm.test.ts` (message shape, error classification, RS256 JWT signature); **the HTTP calls are not run** |
 | App: switch in Reminder settings, register/unregister, token refresh, sign-in sync, sign-out release | `mobile/lib/features/push/` | 14 widget tests, 3 integration tests |
 | Real FCM client in the app | `mobile/lib/features/push/data/firebase_push_service.dart`, Gradle plugin, `POST_NOTIFICATIONS` permission | emulator, 2026-12-04: the Reminder settings switch appears, Android 13 permission prompt shows when the switch is turned on, a real FCM token (142 characters) registers; with the sender served locally, a bill due in 2 days produced `created 1, claimed 1, sent 1, failed 0` and the notification "A bill is coming up / Open FinPilot to see the details." arrived with the app in the background (no amounts or names). A message sent while the app is in the foreground is not shown as a system notification (the inbox shows it) |
