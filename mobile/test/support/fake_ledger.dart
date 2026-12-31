@@ -2422,9 +2422,28 @@ class FakeDetectionsRepository implements DetectionsRepository {
   final List<({String id, String operationId, String accountId})> confirmed =
       [];
   final List<String> dismissed = [];
+  MessageKeyStatus key = const MessageKeyStatus(enabled: true);
+  int keysCreated = 0;
+
+  @override
+  Future<MessageKeyStatus> keyStatus() async {
+    if (failList) throw const DataFailure(DataFailureCode.network, 'Offline.');
+    return key;
+  }
+
+  @override
+  Future<String> createKey() async {
+    keysCreated++;
+    key = MessageKeyStatus(enabled: true, createdAt: DateTime(2026, 12, 2));
+    return 'fpm_test-key-$keysCreated';
+  }
+
+  @override
+  Future<void> revokeKey() async => key = const MessageKeyStatus(enabled: true);
 
   void add({
     required int amount,
+    DetectionSource? source,
     String? counterparty = 'Market',
     bool incoming = false,
     DetectionStatus status = DetectionStatus.pending,
@@ -2436,6 +2455,7 @@ class FakeDetectionsRepository implements DetectionsRepository {
       counterparty: counterparty,
       detectedAt: DateTime(2026, 12, 2, 10),
       status: status,
+      source: source,
     ),
   );
 
@@ -2449,6 +2469,7 @@ class FakeDetectionsRepository implements DetectionsRepository {
       counterparty: o.counterparty,
       detectedAt: o.detectedAt,
       status: status,
+      source: o.source,
     );
   }
 

@@ -37,13 +37,14 @@ select is(
   (select array_agg(p.proname::text order by p.proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.prokind = 'f' and has_function_privilege('authenticated', p.oid, 'execute')),
   array[
-    'add_goal_contribution','cancel_account_deletion','confirm_detected_transaction','create_account_transfer','create_debt','create_recurring_item',
+    'add_goal_contribution','cancel_account_deletion','confirm_detected_transaction','create_account_transfer','create_debt','create_message_key','create_recurring_item',
     'create_savings_goal','decide_ai_suggestion','dismiss_detected_transaction','generate_my_notifications','get_account_balance','get_ai_suggestions',
-    'get_budget_status','get_debt_payments','get_debts','get_detected_transactions','get_goal_contributions','get_linkable_transfers',
+    'get_budget_status','get_debt_payments','get_debts','get_detected_transactions','get_goal_contributions','get_linkable_transfers','get_message_key_status',
     'get_month_report','get_month_schedule','get_monthly_trend','get_notification_preferences','get_notifications',
     'get_recurring_overview','get_report_transactions','get_savings_goals','get_weekly_review','import_csv_batch',
     'mark_all_notifications_read','mark_notification_read','post_transaction','preview_reconciliation','reconcile_account',
     'record_debt_payment','record_recurring_payment','register_device_token','request_account_deletion','reverse_transaction','reverse_transfer',
+    'revoke_message_key',
     'set_budget_allocation','set_budget_mode','set_debt_archived','set_goal_archived','set_notification_preferences',
     'set_occurrence_skipped','set_recurring_status','set_transaction_category','submit_detected_transaction','suggest_categories','unregister_device_token','update_debt',
     'update_recurring_item','update_savings_goal'
@@ -148,10 +149,10 @@ begin
   end loop;
 end $$;
 
-select is((select count(*) from seen), 27::bigint, 'every table was examined');
+select is((select count(*) from seen), 28::bigint, 'every table was examined');
 select is((select array_agg(tbl order by tbl) from seen where coalesce(as_a, 0) = 0), null::text[], 'person A has rows in every table (so the test proves something)');
 select is((select array_agg(tbl order by tbl) from seen where as_b > 0 and tbl <> 'profiles'), null::text[], 'person B sees none of A''s rows in any table');
-select is((select array_agg(tbl order by tbl) from seen where as_a = -1), array['account_deletion_log','device_tokens','feature_flags','operation_log','push_deliveries']::text[], 'only these are closed to clients entirely (service only; tokens are reached through functions)');
+select is((select array_agg(tbl order by tbl) from seen where as_a = -1), array['account_deletion_log','device_tokens','feature_flags','message_keys','operation_log','push_deliveries']::text[], 'only these are closed to clients entirely (service only; tokens are reached through functions)');
 select is((select as_b from seen where tbl = 'profiles'), 1::bigint, 'person B sees only their own profile');
 
 select * from finish();

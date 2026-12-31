@@ -127,6 +127,9 @@ Future<void> main() async {
         debtsRepositoryProvider.overrideWithValue(
           SupabaseDebtsRepository(client),
         ),
+        messageEndpointProvider.overrideWithValue(
+          '${config.supabaseUrl}/functions/v1/receive-message',
+        ),
         aiRepositoryProvider.overrideWithValue(SupabaseAiRepository(client)),
         detectionsRepositoryProvider.overrideWithValue(
           SupabaseDetectionsRepository(client),

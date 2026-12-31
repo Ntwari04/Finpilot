@@ -38,6 +38,7 @@ class Routes {
   static const aiManager = '/ai';
   static const weeklyReview = '/ai/review';
   static const detected = '/detected';
+  static const messageCapture = '/detected/setup';
   static const reportEntriesPath = '/reports/entries';
 
   static String accountDetail(String id) => '/accounts/$id';

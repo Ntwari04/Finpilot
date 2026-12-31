@@ -30,6 +30,7 @@ import '../features/onboarding/presentation/welcome_screen.dart';
 import '../features/outbox/presentation/outbox_screen.dart';
 import '../features/ai/presentation/ai_manager_screen.dart';
 import '../features/detections/presentation/detections_screen.dart';
+import '../features/detections/presentation/message_capture_screen.dart';
 import '../features/ai/presentation/weekly_review_screen.dart';
 import '../features/profile/presentation/profile_providers.dart';
 import '../features/reports/domain/report.dart';
@@ -150,6 +151,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: Routes.aiManager,
         builder: (_, _) => const AiManagerScreen(),
+      ),
+      GoRoute(
+        path: Routes.messageCapture,
+        builder: (_, _) => const MessageCaptureScreen(),
       ),
       GoRoute(
         path: Routes.detected,

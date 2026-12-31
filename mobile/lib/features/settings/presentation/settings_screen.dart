@@ -166,6 +166,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
           TileCard(
             child: ListTile(
+              leading: const IconBubble(Icons.sms_outlined),
+              title: const Text('Message capture'),
+              subtitle: const Text('Add transactions from your money messages'),
+              onTap: () => context.push(Routes.messageCapture),
+            ),
+          ),
+          TileCard(
+            child: ListTile(
               leading: const IconBubble(Icons.logout),
               title: const Text('Sign out'),
               enabled: !_busy,

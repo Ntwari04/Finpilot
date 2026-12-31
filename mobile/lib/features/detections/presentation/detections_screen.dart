@@ -58,6 +58,12 @@ class _DetectionsScreenState extends ConsumerState<DetectionsScreen> {
       _say('Add an account first.');
       return;
     }
+    // The account this sender usually belongs to comes first.
+    final suggested = item.source?.accountType;
+    final ordered = [
+      ...accounts.where((a) => a.type == suggested),
+      ...accounts.where((a) => a.type != suggested),
+    ];
     final account = await showDialog<Account>(
       context: context,
       builder: (context) => SimpleDialog(
@@ -67,10 +73,12 @@ class _DetectionsScreenState extends ConsumerState<DetectionsScreen> {
               : 'Which account paid it?',
         ),
         children: [
-          for (final a in accounts)
+          for (final a in ordered)
             SimpleDialogOption(
               onPressed: () => Navigator.of(context).pop(a),
-              child: Text(a.name),
+              child: Text(
+                a.type == suggested ? '${a.name} (suggested)' : a.name,
+              ),
             ),
         ],
       ),
@@ -148,7 +156,7 @@ class _DetectionsScreenState extends ConsumerState<DetectionsScreen> {
                     Text('Waiting for you', style: theme.textTheme.titleMedium),
                     const SizedBox(height: 4),
                     const Text(
-                      'These were noticed on this phone. They are not in your balances, budgets or reports until you add them. '
+                      'These were read from your money messages. They are not in your balances, budgets or reports until you add them. '
                       'The message itself is never stored.',
                     ),
                   ],
@@ -196,7 +204,7 @@ class _DetectionsScreenState extends ConsumerState<DetectionsScreen> {
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     child: Text(switch (_status) {
                       DetectionStatus.pending =>
-                        'Nothing is waiting. Transactions noticed on this phone will appear here.',
+                        'Nothing is waiting. Transactions read from your messages will appear here.',
                       DetectionStatus.confirmed => 'Nothing added yet.',
                       _ => 'Nothing dismissed.',
                     }),
@@ -257,7 +265,11 @@ class _DetectedCard extends StatelessWidget {
               ],
             ),
             Text(
-              '$direction, ${DateFormat.MMMd().format(item.detectedAt)}',
+              [
+                direction,
+                if (item.source != null) item.source!.label,
+                DateFormat.MMMd().format(item.detectedAt),
+              ].join(', '),
               style: theme.textTheme.bodySmall,
             ),
             const SizedBox(height: 8),

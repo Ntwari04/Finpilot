@@ -1,4 +1,45 @@
 import '../../../shared/money/money.dart';
+import '../../accounts/domain/account.dart';
+
+/// Who sent the message an item was read from, and the kind of account it usually belongs to.
+enum DetectionSource {
+  mMoney('m_money', 'M-Money', AccountType.mobileMoney),
+  bk('bk', 'BK', AccountType.bank),
+  rnit('rnit', 'RNIT', AccountType.investment);
+
+  const DetectionSource(this.dbValue, this.label, this.accountType);
+
+  final String dbValue;
+  final String label;
+  final AccountType accountType;
+
+  static DetectionSource? fromDb(String? value) =>
+      DetectionSource.values.where((s) => s.dbValue == value).firstOrNull;
+}
+
+/// Whether messages can be forwarded at all, and whether this person has a private key for it.
+class MessageKeyStatus {
+  const MessageKeyStatus({
+    required this.enabled,
+    this.createdAt,
+    this.lastUsedAt,
+  });
+
+  final bool enabled;
+  final DateTime? createdAt;
+  final DateTime? lastUsedAt;
+
+  factory MessageKeyStatus.fromJson(Map<String, dynamic> json) {
+    DateTime? date(String name) => json[name] == null
+        ? null
+        : DateTime.parse(json[name] as String).toLocal();
+    return MessageKeyStatus(
+      enabled: json['enabled'] == true,
+      createdAt: date('created_at'),
+      lastUsedAt: date('last_used_at'),
+    );
+  }
+}
 
 enum DetectionStatus {
   pending('pending'),
@@ -27,6 +68,7 @@ class DetectedTransaction {
     required this.detectedAt,
     required this.status,
     this.transactionId,
+    this.source,
   });
 
   final String id;
@@ -36,6 +78,7 @@ class DetectedTransaction {
   final DateTime detectedAt;
   final DetectionStatus status;
   final String? transactionId;
+  final DetectionSource? source;
 
   factory DetectedTransaction.fromJson(Map<String, dynamic> json) {
     final raw = json['amount'];
@@ -47,6 +90,7 @@ class DetectedTransaction {
       detectedAt: DateTime.parse(json['detected_at'] as String).toLocal(),
       status: DetectionStatus.fromDb(json['status'] as String?),
       transactionId: json['transaction_id'] as String?,
+      source: DetectionSource.fromDb(json['source'] as String?),
     );
   }
 }
@@ -65,4 +109,12 @@ abstract class DetectionsRepository {
 
   /// Dismissing changes nothing in the ledger.
   Future<void> dismiss(String id);
+
+  Future<MessageKeyStatus> keyStatus();
+
+  /// Makes a new private key, replacing any earlier one. It can only be shown this once.
+  Future<String> createKey();
+
+  /// Stops accepting forwarded messages.
+  Future<void> revokeKey();
 }

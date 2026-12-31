@@ -10,6 +10,13 @@ final detectionsRepositoryProvider = Provider<DetectionsRepository>(
   ),
 );
 
+final messageKeyProvider = FutureProvider.autoDispose<MessageKeyStatus>(
+  (ref) => ref.watch(detectionsRepositoryProvider).keyStatus(),
+);
+
+/// Where a shortcut sends messages. Supplied in `main()` from the build configuration.
+final messageEndpointProvider = Provider<String>((ref) => '');
+
 final detectedProvider = FutureProvider.autoDispose
     .family<List<DetectedTransaction>, DetectionStatus>((ref, status) async {
       final user = await ref.watch(authUserProvider.future);

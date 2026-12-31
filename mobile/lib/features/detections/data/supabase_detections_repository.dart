@@ -51,4 +51,19 @@ class SupabaseDetectionsRepository implements DetectionsRepository {
   Future<void> dismiss(String id) => _guard(() async {
     await _client.rpc('dismiss_detected_transaction', params: {'p_id': id});
   });
+
+  @override
+  Future<MessageKeyStatus> keyStatus() => _guard(() async {
+    final result = await _client.rpc('get_message_key_status');
+    return MessageKeyStatus.fromJson(Map<String, dynamic>.from(result as Map));
+  });
+
+  @override
+  Future<String> createKey() =>
+      _guard(() async => await _client.rpc('create_message_key') as String);
+
+  @override
+  Future<void> revokeKey() => _guard(() async {
+    await _client.rpc('revoke_message_key');
+  });
 }
