@@ -89,6 +89,8 @@ Run the same checks the local audit does, from the SQL editor, and compare: ever
 
 Personal-use decisions 2026-12-07: public sign-up is switched off (dashboard, Authentication, Sign In / Providers; checked from outside: the signup call returns 422 `signup_disabled`). The one account was created by hand in Authentication, Users, with Auto Confirm on, so no email service is needed for now. The dashboard shows exactly one user. The first account was deleted and recreated the same day after a password mix-up (the dashboard cannot set a password, and recovery email is not usable until a real Site URL and SMTP exist). Sign-in with the new account was confirmed on the Android emulator with the hosted release build (`--dart-define-from-file=hosted.defines.json`, which also sets `SIGNUP_OPEN=false` to hide Create an account). If you ever open sign-up again, set up SMTP first.
 
+2026-12-31, at the owner's request: public sign-up is **on** and **Confirm email is off** (checked from outside: `/auth/v1/settings` shows sign-up enabled and auto-confirm). Anyone with the app can make an account; Row Level Security keeps each person's records private; addresses are not verified and password reset does not work until a real Site URL and SMTP exist. Set those up, turn Confirm email back on and consider CAPTCHA before sharing the app widely. The builds no longer set `SIGNUP_OPEN=false`.
+
 Other values set on 2026-12-04: minimum password length 10 (was 6); Site URL `https://finpilot.example` (placeholder, was `http://localhost:3000`); no redirect URLs; `pg_cron` and `pg_net` enabled; rate limits left at the defaults.
 
 ## App configuration (done 2026-12-04)
