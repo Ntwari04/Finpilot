@@ -20,7 +20,7 @@ hand-entered payment (same account, amount and direction, within a day), or the 
 corrected by reversing the entry. The server cannot check who sent the text message, so limit the automation's sender
 on the phone if Shortcuts allows it. BK has the database support but no message reader yet.
 
-Not live until 026 is applied and `receive-message` is redeployed.
+Live on the hosted project since 2026-12-31 (026 applied, `receive-message` redeployed).
 
 ## Going live on another project (ask first: this changes a hosted project)
 1. `npx supabase db push`
