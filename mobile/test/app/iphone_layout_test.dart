@@ -169,9 +169,11 @@ Future<void> _pump(
   required _Seed seed,
   bool signedIn = true,
   bool onboarded = true,
+  bool introSeen = true,
 }) => pumpApp(
   tester,
   size: phone.size,
+  introSeen: introSeen,
   auth: FakeAuthRepository(
     initialUser: signedIn
         ? const AuthUser(id: 'user-1', email: 'aline@example.test')
@@ -249,6 +251,25 @@ void main() {
             expect(tester.takeException(), isNull, reason: route);
             _expectInsideSafeArea(tester, phone, route);
           }
+        });
+
+        testWidgets('introduction fits, to its last slide', (tester) async {
+          _useIPhone(tester, phone, scale);
+          await _pump(
+            tester,
+            phone,
+            seed: _Seed(),
+            signedIn: false,
+            introSeen: false,
+          );
+          _expectInsideSafeArea(tester, phone, 'introduction');
+
+          await tester.tap(find.text('Skip'));
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull);
+          await _scrollToEnd(tester);
+          _expectInsideSafeArea(tester, phone, 'introduction', bottom: true);
         });
 
         testWidgets('onboarding fits', (tester) async {

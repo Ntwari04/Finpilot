@@ -5,6 +5,7 @@ class Routes {
   Routes._();
 
   static const splash = '/splash';
+  static const welcome = '/welcome';
   static const login = '/login';
   static const register = '/register';
   static const forgotPassword = '/forgot-password';
@@ -90,7 +91,7 @@ class Routes {
         ).toString();
 
   /// Reachable without a session.
-  static const publicRoutes = {login, register, forgotPassword};
+  static const publicRoutes = {welcome, login, register, forgotPassword};
 }
 
 /// Pure routing rule, kept free of Flutter and Riverpod so it can be tested exhaustively.
@@ -101,13 +102,15 @@ String? computeRedirect({
   required SessionStatus session,
   required bool? onboardingCompleted,
   required String location,
+  bool introSeen = true,
 }) {
   switch (session) {
     case SessionStatus.loading:
       return location == Routes.splash ? null : Routes.splash;
 
     case SessionStatus.signedOut:
-      return Routes.publicRoutes.contains(location) ? null : Routes.login;
+      if (Routes.publicRoutes.contains(location)) return null;
+      return introSeen ? Routes.login : Routes.welcome;
 
     case SessionStatus.signedIn:
       if (onboardingCompleted == null) {
@@ -119,6 +122,7 @@ String? computeRedirect({
       }
       const authOnly = {
         Routes.splash,
+        Routes.welcome,
         Routes.login,
         Routes.register,
         Routes.forgotPassword,

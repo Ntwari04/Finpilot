@@ -81,7 +81,7 @@ void main() {
       expect(auth.signInCalls.single.password, 'correct horse');
       expect(find.text('Sign in to your account'), findsNothing);
       // Onboarding has not been completed yet, so that is where the router sends them.
-      expect(find.text('See where your money is'), findsOneWidget);
+      expect(find.text('Add your first account'), findsOneWidget);
     });
 
     testWidgets('the password is hidden by default and can be revealed', (
@@ -114,7 +114,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('requires a name, valid email and an 8+ character password', (
+    testWidgets('requires a name, valid email and a 10+ character password', (
       tester,
     ) async {
       final auth = FakeAuthRepository();
@@ -128,7 +128,7 @@ void main() {
 
       expect(find.text('Enter your name.'), findsOneWidget);
       expect(find.text('Enter a valid email address.'), findsOneWidget);
-      expect(find.text('Use at least 8 characters.'), findsOneWidget);
+      expect(find.text('Use at least 10 characters.'), findsOneWidget);
       expect(auth.signUpCalls, isEmpty);
     });
 
@@ -168,7 +168,7 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
       await tester.pumpAndSettle();
 
-      expect(find.text('See where your money is'), findsOneWidget);
+      expect(find.text('Add your first account'), findsOneWidget);
     });
 
     testWidgets('a weak-password failure is shown inline', (tester) async {
@@ -182,7 +182,7 @@ void main() {
 
       await tester.enterText(field('Full name'), 'Aline Uwase');
       await tester.enterText(field('Email'), 'aline@example.rw');
-      await tester.enterText(field('Password'), 'password1');
+      await tester.enterText(field('Password'), 'password123');
       await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
       await tester.pumpAndSettle();
 

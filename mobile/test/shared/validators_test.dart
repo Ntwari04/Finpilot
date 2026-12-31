@@ -44,9 +44,9 @@ void main() {
 
     test('new passwords need the minimum length and real characters', () {
       expect(Validators.newPassword(''), isNotNull);
-      expect(Validators.newPassword('1234567'), isNotNull);
-      expect(Validators.newPassword('12345678'), isNull);
-      expect(Validators.newPassword('        '), isNotNull);
+      expect(Validators.newPassword('123456789'), isNotNull);
+      expect(Validators.newPassword('1234567890'), isNull);
+      expect(Validators.newPassword('          '), isNotNull);
       expect(Validators.newPassword('a long passphrase with spaces'), isNull);
     });
   });

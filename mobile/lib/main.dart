@@ -35,6 +35,8 @@ import 'features/budgets/presentation/budget_providers.dart';
 import 'features/imports/data/supabase_import_repository.dart';
 import 'features/imports/presentation/import_providers.dart';
 import 'features/profile/data/supabase_profile_repository.dart';
+import 'features/onboarding/data/secure_intro_store.dart';
+import 'features/onboarding/presentation/intro_providers.dart';
 import 'features/push/data/firebase_push_service.dart';
 import 'features/push/data/supabase_push_repository.dart';
 import 'features/push/domain/push.dart';
@@ -90,12 +92,17 @@ Future<void> main() async {
     // Stay with NoPushService.
   }
 
+  final introStore = SecureIntroStore();
+  final introSeen = await introStore.read();
+
   runApp(
     ProviderScope(
       // Riverpod retries a failed provider up to 10 times and shows it as "loading" meanwhile; with a dead connection that
       // is minutes of spinner. Every screen already has an error state with a Try again button, so fail once and show it.
       retry: (retryCount, error) => null,
       overrides: [
+        introSeenAtStartProvider.overrideWithValue(introSeen),
+        introStoreProvider.overrideWithValue(introStore),
         authRepositoryProvider.overrideWithValue(
           SupabaseAuthRepository(client),
         ),

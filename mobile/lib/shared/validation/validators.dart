@@ -22,7 +22,7 @@ class Validators {
     return null;
   }
 
-  static const minPasswordLength = 8;
+  static const minPasswordLength = 10;
 
   static String? newPassword(String? value) {
     final v = value ?? '';

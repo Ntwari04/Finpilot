@@ -38,6 +38,7 @@ final pushTapsProvider = Provider<void>((ref) {
     if (path.isEmpty || path == Routes.splash) return;
     pending = null;
     const notSignedIn = {
+      Routes.welcome,
       Routes.login,
       Routes.register,
       Routes.forgotPassword,

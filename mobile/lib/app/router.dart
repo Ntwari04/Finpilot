@@ -23,8 +23,10 @@ import '../features/auth/presentation/forgot_password_screen.dart';
 import '../features/auth/presentation/login_screen.dart';
 import '../features/auth/presentation/register_screen.dart';
 import '../features/dashboard/presentation/home_screen.dart';
+import '../features/onboarding/presentation/intro_providers.dart';
 import '../features/onboarding/presentation/onboarding_screen.dart';
 import '../features/onboarding/presentation/splash_screen.dart';
+import '../features/onboarding/presentation/welcome_screen.dart';
 import '../features/outbox/presentation/outbox_screen.dart';
 import '../features/ai/presentation/ai_manager_screen.dart';
 import '../features/detections/presentation/detections_screen.dart';
@@ -41,7 +43,13 @@ import 'router_redirect.dart';
 final routerProvider = Provider<GoRouter>((ref) {
   // GoRouter re-evaluates `redirect` whenever this notifier fires.
   final refresh = ValueNotifier<int>(0);
-  ref.listen(authUserProvider, (_, _) => refresh.value++);
+  ref.listen(authUserProvider, (_, next) {
+    // Someone who has been signed in on this phone does not need the introduction after signing out.
+    if (next.asData?.value != null) {
+      ref.read(introSeenProvider.notifier).markSeen();
+    }
+    refresh.value++;
+  }, fireImmediately: true);
   ref.listen(profileProvider, (_, _) => refresh.value++);
 
   SessionStatus session() {
@@ -65,9 +73,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       session: session(),
       onboardingCompleted: onboardingCompleted(),
       location: state.matchedLocation,
+      introSeen: ref.read(introSeenProvider),
     ),
     routes: [
       GoRoute(path: Routes.splash, builder: (_, _) => const SplashScreen()),
+      GoRoute(path: Routes.welcome, builder: (_, _) => const WelcomeScreen()),
       GoRoute(path: Routes.login, builder: (_, _) => const LoginScreen()),
       GoRoute(path: Routes.register, builder: (_, _) => const RegisterScreen()),
       GoRoute(

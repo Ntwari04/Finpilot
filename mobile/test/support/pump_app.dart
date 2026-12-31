@@ -9,6 +9,7 @@ import 'package:finpilot/features/debts/presentation/debts_providers.dart';
 import 'package:finpilot/features/goals/presentation/goals_providers.dart';
 import 'package:finpilot/features/notifications/presentation/notifications_providers.dart';
 import 'package:finpilot/features/imports/presentation/import_providers.dart';
+import 'package:finpilot/features/onboarding/presentation/intro_providers.dart';
 import 'package:finpilot/features/outbox/presentation/outbox_providers.dart';
 import 'package:finpilot/features/profile/presentation/profile_providers.dart';
 import 'package:finpilot/features/push/presentation/push_providers.dart';
@@ -29,6 +30,7 @@ Future<void> pumpApp(
   required FakeProfileRepository profile,
   LedgerFixture? ledger,
   Size size = const Size(800, 1600),
+  bool introSeen = true,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
@@ -39,6 +41,7 @@ Future<void> pumpApp(
     ProviderScope(
       retry: (retryCount, error) => null,
       overrides: [
+        introSeenAtStartProvider.overrideWithValue(introSeen),
         authRepositoryProvider.overrideWithValue(auth),
         profileRepositoryProvider.overrideWithValue(profile),
         accountsRepositoryProvider.overrideWithValue(fixture.accounts),
