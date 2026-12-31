@@ -10,8 +10,11 @@ import '../domain/account.dart';
 import '../../../shared/widgets/safe_padding.dart';
 import 'accounts_providers.dart';
 
+/// Adds an account, or edits one when [account] is given.
 class AddAccountScreen extends ConsumerStatefulWidget {
-  const AddAccountScreen({super.key});
+  const AddAccountScreen({super.key, this.account});
+
+  final Account? account;
 
   @override
   ConsumerState<AddAccountScreen> createState() => _AddAccountScreenState();
@@ -19,10 +22,16 @@ class AddAccountScreen extends ConsumerStatefulWidget {
 
 class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _name = TextEditingController();
-  final _provider = TextEditingController();
+  late final _name = TextEditingController(text: widget.account?.name);
+  late final _provider = TextEditingController(text: widget.account?.provider);
   final _opening = TextEditingController();
-  AccountType _type = AccountType.bank;
+  late final _limit = TextEditingController(
+    text: widget.account?.creditLimit?.amount.toString(),
+  );
+  late final _dueDay = TextEditingController(
+    text: widget.account?.dueDay?.toString(),
+  );
+  late AccountType _type = widget.account?.type ?? AccountType.bank;
   bool _busy = false;
   String? _error;
 
@@ -31,6 +40,8 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
     _name.dispose();
     _provider.dispose();
     _opening.dispose();
+    _limit.dispose();
+    _dueDay.dispose();
     super.dispose();
   }
 
@@ -41,14 +52,32 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
       _error = null;
     });
     try {
-      await ref
-          .read(accountsRepositoryProvider)
-          .create(
-            name: _name.text,
-            type: _type,
-            provider: _provider.text,
-            openingBalance: Money.tryParse(_opening.text) ?? Money.zero,
-          );
+      final repository = ref.read(accountsRepositoryProvider);
+      final card = _type == AccountType.creditCard;
+      final limit = card ? Money.tryParse(_limit.text) : null;
+      final dueDay = card ? int.tryParse(_dueDay.text.trim()) : null;
+      final editing = widget.account;
+      if (editing == null) {
+        final entered = Money.tryParse(_opening.text) ?? Money.zero;
+        await repository.create(
+          name: _name.text,
+          type: _type,
+          provider: _provider.text,
+          // What is owed on a card is held as a balance below zero.
+          openingBalance: card ? -entered : entered,
+          creditLimit: limit,
+          dueDay: dueDay,
+        );
+      } else {
+        await repository.update(
+          accountId: editing.id,
+          name: _name.text,
+          type: _type,
+          provider: _provider.text,
+          creditLimit: limit,
+          dueDay: dueDay,
+        );
+      }
       ref.invalidate(accountsProvider);
       if (mounted) context.pop();
     } on DataFailure catch (e) {
@@ -60,8 +89,10 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final editing = widget.account != null;
+    final card = _type == AccountType.creditCard;
     return Scaffold(
-      appBar: AppBar(title: const Text('Add account')),
+      appBar: AppBar(title: Text(editing ? 'Edit account' : 'Add account')),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24).plusBottomInset(context),
@@ -98,19 +129,52 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
                   ),
                   textInputAction: TextInputAction.next,
                 ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: _opening,
-                  decoration: const InputDecoration(
-                    labelText: 'Current balance (RWF)',
-                    helperText:
-                        'What the account holds today. It is fixed once saved.',
+                if (!editing) ...[
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _opening,
+                    decoration: InputDecoration(
+                      labelText: card
+                          ? 'Amount you owe today (RWF)'
+                          : 'Current balance (RWF)',
+                      helperText: card
+                          ? 'Leave empty if you owe nothing. It is fixed once saved.'
+                          : 'What the account holds today. It is fixed once saved.',
+                    ),
+                    keyboardType: TextInputType.number,
+                    textInputAction: TextInputAction.next,
+                    validator: Validators.openingBalance,
                   ),
-                  keyboardType: TextInputType.number,
-                  textInputAction: TextInputAction.done,
-                  validator: Validators.openingBalance,
-                  onFieldSubmitted: (_) => _submit(),
-                ),
+                ],
+                if (card) ...[
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _limit,
+                    decoration: const InputDecoration(
+                      labelText: 'Credit limit (optional)',
+                    ),
+                    keyboardType: TextInputType.number,
+                    textInputAction: TextInputAction.next,
+                    validator: Validators.creditLimit,
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _dueDay,
+                    decoration: const InputDecoration(
+                      labelText: 'Payment day of month (optional)',
+                      helperText: 'You get a reminder before it, 1 to 31',
+                    ),
+                    keyboardType: TextInputType.number,
+                    textInputAction: TextInputAction.done,
+                    validator: Validators.dayOfMonth,
+                  ),
+                ],
+                if (editing) ...[
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Editing does not change the balance. To correct it, use Check balance on the account.',
+                  ),
+                ],
                 const SizedBox(height: 24),
                 if (_error != null) FormErrorText(_error!),
                 FilledButton(
@@ -121,12 +185,36 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
                           width: 20,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Text('Save account'),
+                      : Text(editing ? 'Save changes' : 'Save account'),
                 ),
               ],
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Loads the account being edited, then shows the form filled in.
+class EditAccountScreen extends ConsumerWidget {
+  const EditAccountScreen({super.key, required this.accountId});
+
+  final String accountId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final accounts = ref.watch(accountsProvider);
+    final account = accounts.asData?.value
+        .where((a) => a.id == accountId)
+        .firstOrNull;
+    if (account != null) return AddAccountScreen(account: account);
+    return Scaffold(
+      appBar: AppBar(),
+      body: Center(
+        child: accounts.isLoading
+            ? const CircularProgressIndicator(semanticsLabel: 'Loading')
+            : const Text('This account could not be found.'),
       ),
     );
   }

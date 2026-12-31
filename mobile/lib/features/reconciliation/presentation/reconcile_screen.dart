@@ -72,7 +72,16 @@ class _ReconcileScreenState extends ConsumerState<ReconcileScreen> {
       _notice = null;
     });
     try {
-      await _loadPreview(Money.tryParseSigned(_balance.text)!);
+      final entered = Money.tryParseSigned(_balance.text)!;
+      // For a card the person types what they owe, which is a balance below zero.
+      final card =
+          ref
+              .read(accountsProvider)
+              .asData
+              ?.value
+              .any((a) => a.id == widget.accountId && a.isCard) ??
+          false;
+      await _loadPreview(card ? -entered : entered);
       if (mounted) setState(() => _stage = _Stage.review);
     } on DataFailure catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -186,9 +195,13 @@ class _ReconcileScreenState extends ConsumerState<ReconcileScreen> {
           const SizedBox(height: 24),
           TextFormField(
             controller: _balance,
-            decoration: const InputDecoration(
-              labelText: 'Actual balance (RWF)',
-              helperText: 'Use a minus sign if the account is overdrawn',
+            decoration: InputDecoration(
+              labelText: account?.isCard ?? false
+                  ? 'Amount you owe (RWF)'
+                  : 'Actual balance (RWF)',
+              helperText: account?.isCard ?? false
+                  ? 'Use a minus sign only if the card is in credit'
+                  : 'Use a minus sign if the account is overdrawn',
             ),
             keyboardType: const TextInputType.numberWithOptions(signed: true),
             textInputAction: TextInputAction.next,

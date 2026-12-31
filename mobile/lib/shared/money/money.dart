@@ -13,6 +13,7 @@ class Money implements Comparable<Money> {
   final int amount;
 
   bool get isNegative => amount < 0;
+  bool get isPositive => amount > 0;
 
   Money operator +(Money other) => Money(amount + other.amount);
   Money operator -(Money other) => Money(amount - other.amount);

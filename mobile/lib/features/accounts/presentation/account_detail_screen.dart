@@ -72,12 +72,19 @@ class _Header extends ConsumerWidget {
               children: [
                 IconBubble(iconForAccountType(account.type), size: 40),
                 const SizedBox(width: 12),
-                Text('Balance', style: theme.textTheme.labelLarge),
+                Text(
+                  account.isCard && !account.balance.isPositive
+                      ? 'You owe'
+                      : 'Balance',
+                  style: theme.textTheme.labelLarge,
+                ),
               ],
             ),
             const SizedBox(height: 4),
             Text(
-              account.balance.format(),
+              account.isCard && !account.balance.isPositive
+                  ? account.owed.format()
+                  : account.balance.format(),
               style: theme.textTheme.headlineMedium?.copyWith(
                 color: account.isOverdrawn ? theme.colorScheme.error : null,
               ),
@@ -88,6 +95,16 @@ class _Header extends ConsumerWidget {
                 child: OverdrawnChip(),
               ),
             const SizedBox(height: 8),
+            if (account.availableCredit != null)
+              Text(
+                'Available ${account.availableCredit!.format()} of ${account.creditLimit!.format()}',
+                style: theme.textTheme.bodyMedium,
+              ),
+            if (account.dueDay != null)
+              Text(
+                'Payment due on day ${account.dueDay} of each month',
+                style: theme.textTheme.bodyMedium,
+              ),
             Text(
               'Opening balance ${account.openingBalance.format()}',
               style: theme.textTheme.bodySmall,
@@ -182,6 +199,8 @@ class _Menu extends ConsumerWidget {
       tooltip: 'Account options',
       onSelected: (value) {
         switch (value) {
+          case 'edit':
+            context.push(Routes.accountEdit(account.id));
           case 'import':
             context.push(Routes.importStatement(account.id));
           case 'imports':
@@ -195,6 +214,11 @@ class _Menu extends ConsumerWidget {
         }
       },
       itemBuilder: (_) => [
+        PopupMenuItem(
+          value: 'edit',
+          enabled: !readOnly,
+          child: const Text('Edit account'),
+        ),
         PopupMenuItem(
           value: 'import',
           enabled: !readOnly,

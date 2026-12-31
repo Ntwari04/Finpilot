@@ -46,7 +46,7 @@ select is(
     'record_debt_payment','record_recurring_payment','register_device_token','request_account_deletion','reverse_transaction','reverse_transfer',
     'revoke_message_key',
     'set_budget_allocation','set_budget_mode','set_debt_archived','set_goal_archived','set_message_auto_add','set_notification_preferences',
-    'set_occurrence_skipped','set_recurring_status','set_transaction_category','submit_detected_transaction','suggest_categories','unregister_device_token','update_debt',
+    'set_occurrence_skipped','set_recurring_status','set_transaction_category','submit_detected_transaction','suggest_categories','unregister_device_token','update_account','update_debt',
     'update_recurring_item','update_savings_goal'
   ]::text[],
   'exactly the intended functions are callable by signed-in users');

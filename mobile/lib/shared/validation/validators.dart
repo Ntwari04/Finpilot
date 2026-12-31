@@ -51,6 +51,25 @@ class Validators {
     return null;
   }
 
+  /// Optional: a whole amount above zero.
+  static String? creditLimit(String? value) {
+    if ((value ?? '').trim().isEmpty) return null;
+    final money = Money.tryParse(value!);
+    return money == null || money.amount == 0
+        ? 'Enter a whole amount above zero, or leave empty.'
+        : null;
+  }
+
+  /// Optional: a day of the month.
+  static String? dayOfMonth(String? value) {
+    final text = (value ?? '').trim();
+    if (text.isEmpty) return null;
+    final day = int.tryParse(text);
+    return day == null || day < 1 || day > 31
+        ? 'Enter a day from 1 to 31, or leave empty.'
+        : null;
+  }
+
   /// An opening balance: a whole number of francs, zero allowed.
   static String? openingBalance(String? value) {
     if ((value ?? '').trim().isEmpty) return null; // blank means zero

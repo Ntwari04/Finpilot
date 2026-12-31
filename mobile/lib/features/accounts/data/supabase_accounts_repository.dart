@@ -21,7 +21,9 @@ class SupabaseAccountsRepository implements AccountsRepository {
             ),
         _client
             .from('financial_accounts')
-            .select('id, account_type, provider, created_at')
+            .select(
+              'id, account_type, provider, created_at, credit_limit, due_day',
+            )
             .eq('is_active', true)
             .order('created_at'),
       ]);
@@ -46,6 +48,8 @@ class SupabaseAccountsRepository implements AccountsRepository {
     required AccountType type,
     required Money openingBalance,
     String? provider,
+    Money? creditLimit,
+    int? dueDay,
   }) async {
     final userId = _client.auth.currentUser?.id;
     if (userId == null) {
@@ -66,11 +70,41 @@ class SupabaseAccountsRepository implements AccountsRepository {
                 ? null
                 : trimmedProvider,
             'opening_balance': openingBalance.amount,
+            if (type == AccountType.creditCard) ...{
+              'credit_limit': creditLimit?.amount,
+              'due_day': dueDay,
+            },
             'currency': Money.currencyCode,
           })
           .select('id')
           .single();
       return row['id'] as String;
+    } catch (e) {
+      throw mapDataError(e);
+    }
+  }
+
+  @override
+  Future<void> update({
+    required String accountId,
+    required String name,
+    required AccountType type,
+    String? provider,
+    Money? creditLimit,
+    int? dueDay,
+  }) async {
+    try {
+      await _client.rpc(
+        'update_account',
+        params: {
+          'p_account_id': accountId,
+          'p_name': name.trim(),
+          'p_provider': provider?.trim(),
+          'p_account_type': type.dbValue,
+          'p_credit_limit': creditLimit?.amount,
+          'p_due_day': dueDay,
+        },
+      );
     } catch (e) {
       throw mapDataError(e);
     }

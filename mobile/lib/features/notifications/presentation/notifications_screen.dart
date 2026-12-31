@@ -128,6 +128,7 @@ IconData _icon(NotificationKind kind) => switch (kind) {
   NotificationKind.budgetWarning => Icons.pie_chart_outline,
   NotificationKind.budgetOver => Icons.pie_chart,
   NotificationKind.incomeDue => Icons.south_west,
+  NotificationKind.cardDue => Icons.credit_card,
 };
 
 class _NotificationTile extends StatelessWidget {
@@ -158,6 +159,7 @@ class _NotificationTile extends StatelessWidget {
             NotificationKind.budgetWarning => 'Budget nearly used',
             NotificationKind.budgetOver => 'Budget over',
             NotificationKind.incomeDue => 'Expected income',
+            NotificationKind.cardDue => 'Card payment',
           },
         ),
         title: Text(

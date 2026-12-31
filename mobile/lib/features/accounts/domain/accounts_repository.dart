@@ -12,6 +12,18 @@ abstract class AccountsRepository {
     required AccountType type,
     required Money openingBalance,
     String? provider,
+    Money? creditLimit,
+    int? dueDay,
+  });
+
+  /// Changes an account's details. Its balance and history are not touched.
+  Future<void> update({
+    required String accountId,
+    required String name,
+    required AccountType type,
+    String? provider,
+    Money? creditLimit,
+    int? dueDay,
   });
 
   /// Archives an account. Its history is kept.

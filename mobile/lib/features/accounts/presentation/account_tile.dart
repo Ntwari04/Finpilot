@@ -9,6 +9,7 @@ IconData iconForAccountType(AccountType type) => switch (type) {
   AccountType.cash => Icons.payments_outlined,
   AccountType.savings => Icons.savings_outlined,
   AccountType.investment => Icons.trending_up,
+  AccountType.creditCard => Icons.credit_card,
   AccountType.other => Icons.account_balance_wallet_outlined,
 };
 
@@ -59,7 +60,9 @@ class AccountTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           Text(
-            account.balance.format(),
+            account.isCard && account.balance.isNegative
+                ? 'Owe ${account.owed.format()}'
+                : account.balance.format(),
             style: theme.textTheme.titleMedium?.copyWith(
               color: account.isOverdrawn ? theme.colorScheme.error : null,
             ),

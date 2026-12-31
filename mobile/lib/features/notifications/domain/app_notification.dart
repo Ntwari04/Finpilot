@@ -7,7 +7,8 @@ enum NotificationKind {
   goalDue('goal_due'),
   budgetWarning('budget_warning'),
   budgetOver('budget_over'),
-  incomeDue('income_due');
+  incomeDue('income_due'),
+  cardDue('card_due');
 
   const NotificationKind(this.dbValue);
 

@@ -155,6 +155,8 @@ class FakeLedger {
     AccountType type = AccountType.bank,
     int opening = 0,
     String? provider,
+    int? creditLimit,
+    int? dueDay,
   }) {
     final id = 'acc-${++_seq}';
     _accounts.add((
@@ -164,7 +166,31 @@ class FakeLedger {
       provider: provider,
       opening: opening,
     ));
+    if (creditLimit != null || dueDay != null) {
+      cards[id] = (limit: creditLimit, day: dueDay);
+    }
     return id;
+  }
+
+  final Map<String, ({int? limit, int? day})> cards = {};
+
+  void updateAccount(
+    String id, {
+    required String name,
+    required AccountType type,
+    String? provider,
+    int? creditLimit,
+    int? dueDay,
+  }) {
+    final i = _accounts.indexWhere((a) => a.id == id);
+    _accounts[i] = (
+      id: id,
+      name: name,
+      type: type,
+      provider: provider,
+      opening: _accounts[i].opening,
+    );
+    cards[id] = (limit: creditLimit, day: dueDay);
   }
 
   void archiveAccount(String id) => _accounts.removeWhere((a) => a.id == id);
@@ -553,7 +579,11 @@ class FakeLedger {
           provider: a.provider,
           balance: Money(balanceOf(a.id)),
           openingBalance: Money(a.opening),
-          isOverdrawn: balanceOf(a.id) < 0,
+          isOverdrawn: balanceOf(a.id) < 0 && a.type != AccountType.creditCard,
+          creditLimit: cards[a.id]?.limit == null
+              ? null
+              : Money(cards[a.id]!.limit!),
+          dueDay: cards[a.id]?.day,
         ),
     ];
   }
@@ -585,6 +615,8 @@ class FakeAccountsRepository implements AccountsRepository {
     required AccountType type,
     required Money openingBalance,
     String? provider,
+    Money? creditLimit,
+    int? dueDay,
   }) async {
     createCalls.add((
       name: name,
@@ -602,8 +634,27 @@ class FakeAccountsRepository implements AccountsRepository {
       type: type,
       opening: openingBalance.amount,
       provider: provider,
+      creditLimit: creditLimit?.amount,
+      dueDay: dueDay,
     );
   }
+
+  @override
+  Future<void> update({
+    required String accountId,
+    required String name,
+    required AccountType type,
+    String? provider,
+    Money? creditLimit,
+    int? dueDay,
+  }) async => ledger.updateAccount(
+    accountId,
+    name: name,
+    type: type,
+    provider: provider,
+    creditLimit: creditLimit?.amount,
+    dueDay: dueDay,
+  );
 
   @override
   Future<void> archive(String accountId) async =>

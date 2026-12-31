@@ -98,6 +98,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, _) => const AddAccountScreen(),
       ),
       GoRoute(
+        path: Routes.accountEditPattern,
+        builder: (_, state) =>
+            EditAccountScreen(accountId: state.pathParameters['id']!),
+      ),
+      GoRoute(
         path: Routes.accountDetailPattern,
         builder: (_, state) =>
             AccountDetailScreen(accountId: state.pathParameters['id']!),

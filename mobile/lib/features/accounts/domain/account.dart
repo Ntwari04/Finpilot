@@ -6,6 +6,7 @@ enum AccountType {
   cash('cash', 'Cash'),
   savings('savings', 'Savings'),
   investment('investment', 'Investment'),
+  creditCard('credit_card', 'Credit card'),
   other('other', 'Other');
 
   const AccountType(this.dbValue, this.label);
@@ -32,6 +33,8 @@ class Account {
     required this.openingBalance,
     required this.isOverdrawn,
     this.provider,
+    this.creditLimit,
+    this.dueDay,
   });
 
   final String id;
@@ -41,6 +44,19 @@ class Account {
   final Money balance;
   final Money openingBalance;
   final bool isOverdrawn;
+
+  /// Credit cards only.
+  final Money? creditLimit;
+  final int? dueDay;
+
+  bool get isCard => type == AccountType.creditCard;
+
+  /// What is owed on a card: the balance below zero, as a positive amount.
+  Money get owed => -balance;
+
+  /// The limit less what is owed, or null when no limit was entered.
+  Money? get availableCredit =>
+      creditLimit == null ? null : creditLimit! - owed;
 
   /// Builds an account from an `account_balances` row and the matching `financial_accounts` row.
   factory Account.fromRows({
@@ -52,6 +68,10 @@ class Account {
       name: (balance['name'] as String?) ?? '',
       type: AccountType.fromDb(details['account_type'] as String?),
       provider: details['provider'] as String?,
+      creditLimit: details['credit_limit'] == null
+          ? null
+          : Money(_asInt(details['credit_limit'])),
+      dueDay: details['due_day'] == null ? null : _asInt(details['due_day']),
       balance: Money(_asInt(balance['current_balance'])),
       openingBalance: Money(_asInt(balance['opening_balance'])),
       isOverdrawn: balance['is_overdrawn'] as bool? ?? false,
