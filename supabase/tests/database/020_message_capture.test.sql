@@ -69,5 +69,53 @@ reset role;
 set local role service_role;
 select throws_ok($$select pg_temp.send('second', 'mm:ft:4000004')$$, '28000', 'UNKNOWN_KEY', 'a revoked key is refused');
 
+-- ======================================================================================================
+-- Automatic adding
+-- ======================================================================================================
+reset role;
+set local role authenticated;
+insert into public.financial_accounts (id, user_id, name, account_type, opening_balance) values
+  ('a2000000-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 'MoMo', 'mobile_money', 100000);
+insert into k values ('third', public.create_message_key());
+select throws_ok($$select public.set_message_auto_add('m_money', 'a9000000-0000-0000-0000-000000000009')$$, '42501', 'ACCOUNT_NOT_FOUND_OR_NOT_OWNED', 'only your own account can be chosen');
+select lives_ok($$select public.set_message_auto_add('m_money', 'a2000000-0000-0000-0000-000000000001')$$, 'automatic adding can be switched on');
+select is(public.get_message_key_status() -> 'auto_add' ->> 'm_money', 'a2000000-0000-0000-0000-000000000001', 'and the app is told which account');
+
+reset role;
+set local role service_role;
+select set_config('request.jwt.claim.sub', '', true);
+select set_config('request.jwt.claims', '', true);
+select is(pg_temp.send('third', 'mm:ft:5000005'), 'added', 'a new payment is added');
+select is(pg_temp.send('third', 'mm:ft:5000005'), 'duplicate', 'once only');
+select is(coalesce(current_setting('request.jwt.claim.sub', true), ''), '', 'the receiver does not stay signed in as anyone');
+select is(public.submit_message_transaction(pg_temp.hash('third'), 'm_money', 700, 'out', 'Old', now() - interval '3 days', 'mm:ft:6000006'),
+          'saved', 'an older payment waits: the opening balance may include it');
+select is(public.submit_message_transaction(pg_temp.hash('third'), 'bk', 800, 'out', 'Bank', now(), 'bk:ref:7000007'),
+          'saved', 'a sender without a chosen account waits');
+
+reset role;
+select set_config('request.jwt.claim.sub', 'aaaaaaaa-0000-0000-0000-000000000001', true);
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', true);
+set local role authenticated;
+select is(public.get_account_balance('a2000000-0000-0000-0000-000000000001'), 98500::bigint, 'the balance moved by exactly that payment');
+select is((select count(*) from public.get_detected_transactions('confirmed') where auto_added), 1::bigint, 'and it is marked as added automatically');
+select public.post_transaction(gen_random_uuid(), 'a2000000-0000-0000-0000-000000000001', 2000, 'expense', 'Typed in', now());
+reset role;
+set local role service_role;
+select is(public.submit_message_transaction(pg_temp.hash('third'), 'm_money', 2000, 'out', 'Shop', now(), 'mm:ft:8000008'),
+          'saved', 'something matching a hand-entered payment waits');
+
+reset role;
+set local role authenticated;
+update public.financial_accounts set is_active = false where id = 'a2000000-0000-0000-0000-000000000001';
+reset role;
+set local role service_role;
+select is(pg_temp.send('third', 'mm:ft:9000009'), 'saved', 'an archived account: the item waits instead');
+
+reset role;
+set local role authenticated;
+select public.revoke_message_key();
+select is(public.get_message_key_status() -> 'auto_add', '{}'::jsonb, 'turning capture off also switches automatic adding off');
+
 select * from finish();
 rollback;

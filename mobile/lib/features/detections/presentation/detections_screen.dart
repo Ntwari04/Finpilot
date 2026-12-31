@@ -297,7 +297,11 @@ class _DetectedCard extends StatelessWidget {
                   ),
                 ],
               ),
-              DetectionStatus.confirmed => const Text('Added as an entry.'),
+              DetectionStatus.confirmed => Text(
+                item.autoAdded
+                    ? 'Added automatically. If it is wrong, reverse it in Activity.'
+                    : 'Added as an entry.',
+              ),
               DetectionStatus.dismissed => const Text(
                 'You dismissed this. Nothing was changed.',
               ),

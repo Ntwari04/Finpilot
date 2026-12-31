@@ -23,11 +23,15 @@ class MessageKeyStatus {
     required this.enabled,
     this.createdAt,
     this.lastUsedAt,
+    this.autoAdd = const {},
   });
 
   final bool enabled;
   final DateTime? createdAt;
   final DateTime? lastUsedAt;
+
+  /// For each sender that adds automatically, the account it adds to.
+  final Map<DetectionSource, String> autoAdd;
 
   factory MessageKeyStatus.fromJson(Map<String, dynamic> json) {
     DateTime? date(String name) => json[name] == null
@@ -37,6 +41,11 @@ class MessageKeyStatus {
       enabled: json['enabled'] == true,
       createdAt: date('created_at'),
       lastUsedAt: date('last_used_at'),
+      autoAdd: {
+        for (final e in ((json['auto_add'] as Map?) ?? const {}).entries)
+          if (DetectionSource.fromDb(e.key as String) != null)
+            DetectionSource.fromDb(e.key as String)!: e.value as String,
+      },
     );
   }
 }
@@ -69,6 +78,7 @@ class DetectedTransaction {
     required this.status,
     this.transactionId,
     this.source,
+    this.autoAdded = false,
   });
 
   final String id;
@@ -79,6 +89,7 @@ class DetectedTransaction {
   final DetectionStatus status;
   final String? transactionId;
   final DetectionSource? source;
+  final bool autoAdded;
 
   factory DetectedTransaction.fromJson(Map<String, dynamic> json) {
     final raw = json['amount'];
@@ -91,6 +102,7 @@ class DetectedTransaction {
       status: DetectionStatus.fromDb(json['status'] as String?),
       transactionId: json['transaction_id'] as String?,
       source: DetectionSource.fromDb(json['source'] as String?),
+      autoAdded: json['auto_added'] == true,
     );
   }
 }
@@ -117,4 +129,7 @@ abstract class DetectionsRepository {
 
   /// Stops accepting forwarded messages.
   Future<void> revokeKey();
+
+  /// Adds this sender's payments straight to [accountId]; null switches that off.
+  Future<void> setAutoAdd(DetectionSource source, String? accountId);
 }

@@ -13,6 +13,15 @@ when the person confirms the item.
 - On the iPhone, the automation passes the text once `Shortcut Input` has **Type: Message** (seen 2026-12-31). As
   plain Text it arrives empty.
 
+## Adding automatically (migration 026)
+Off until the person picks an account under Settings, Message capture. A new payment then goes straight into that
+account through the same confirmation a person would use. It still waits if it is older than the choice, matches a
+hand-entered payment (same account, amount and direction, within a day), or the ledger refuses it. A mistake is
+corrected by reversing the entry. The server cannot check who sent the text message, so limit the automation's sender
+on the phone if Shortcuts allows it. BK has the database support but no message reader yet.
+
+Not live until 026 is applied and `receive-message` is redeployed.
+
 ## Going live on another project (ask first: this changes a hosted project)
 1. `npx supabase db push`
 2. `npx supabase functions deploy receive-message --no-verify-jwt`

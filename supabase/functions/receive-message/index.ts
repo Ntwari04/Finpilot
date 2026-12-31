@@ -33,7 +33,7 @@ Deno.serve(async (req) => {
     auth: { persistSession: false },
   });
   const keyHash = await sha256Hex(key);
-  let saved = 0;
+  let saved = 0, added = 0;
   for (const item of parsed.items) {
     const { data, error } = await db.rpc('submit_message_transaction', {
       p_key_hash: keyHash,
@@ -51,6 +51,8 @@ Deno.serve(async (req) => {
       return reply(500, 'could not save');
     }
     if (data === 'saved') saved++;
+    if (data === 'added') added++;
   }
-  return reply(200, saved > 0 ? 'saved for review' : 'already received');
+  if (saved > 0) return reply(200, added > 0 ? 'partly added, rest waiting for review' : 'saved for review');
+  return reply(200, added > 0 ? 'added' : 'already received');
 });

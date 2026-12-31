@@ -2439,6 +2439,14 @@ class FakeDetectionsRepository implements DetectionsRepository {
   }
 
   @override
+  Future<void> setAutoAdd(DetectionSource source, String? accountId) async =>
+      key = MessageKeyStatus(
+        enabled: key.enabled,
+        createdAt: key.createdAt,
+        autoAdd: {source: ?accountId},
+      );
+
+  @override
   Future<void> revokeKey() async => key = const MessageKeyStatus(enabled: true);
 
   void add({

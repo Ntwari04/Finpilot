@@ -8,6 +8,8 @@ import '../../../app/router_redirect.dart';
 import '../../../core/errors/data_failure.dart';
 import '../../../shared/widgets/safe_padding.dart';
 import '../../../shared/widgets/states.dart';
+import '../../accounts/domain/account.dart';
+import '../../accounts/presentation/accounts_providers.dart';
 import '../../profile/presentation/profile_providers.dart';
 import '../domain/detected_transaction.dart';
 import 'detections_providers.dart';
@@ -57,6 +59,48 @@ class _MessageCaptureScreenState extends ConsumerState<MessageCaptureScreen> {
     if (mounted) setState(() => _newKey = null);
   });
 
+  Future<void> _setAutoAdd(DetectionSource source, bool on) async {
+    if (!on) {
+      return _run(
+        () => ref.read(detectionsRepositoryProvider).setAutoAdd(source, null),
+      );
+    }
+    ref.invalidate(accountsProvider);
+    final List<Account> accounts;
+    try {
+      accounts = await ref.read(accountsProvider.future);
+    } catch (_) {
+      _say('Your accounts could not be loaded. Try again.');
+      return;
+    }
+    if (!mounted) return;
+    if (accounts.isEmpty) {
+      _say('Add an account first.');
+      return;
+    }
+    final account = await showDialog<Account>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text('Which account are ${source.label} payments from?'),
+        children: [
+          for (final a in [
+            ...accounts.where((a) => a.type == source.accountType),
+            ...accounts.where((a) => a.type != source.accountType),
+          ])
+            SimpleDialogOption(
+              onPressed: () => Navigator.of(context).pop(a),
+              child: Text(a.name),
+            ),
+        ],
+      ),
+    );
+    if (account == null) return;
+    await _run(
+      () =>
+          ref.read(detectionsRepositoryProvider).setAutoAdd(source, account.id),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final status = ref.watch(messageKeyProvider);
@@ -77,6 +121,9 @@ class _MessageCaptureScreenState extends ConsumerState<MessageCaptureScreen> {
     );
 
     String when(DateTime d) => DateFormat.MMMd().add_jm().format(d);
+    final accounts = ref.watch(accountsProvider).asData?.value ?? const [];
+    String accountName(String id) =>
+        accounts.where((a) => a.id == id).firstOrNull?.name ?? 'your account';
 
     List<Widget> body(MessageKeyStatus s) {
       if (!s.enabled) {
@@ -110,6 +157,46 @@ class _MessageCaptureScreenState extends ConsumerState<MessageCaptureScreen> {
             onPressed: _busy ? null : _turnOff,
             child: const Text('Turn off capture'),
           ),
+        if (hasKey) ...[
+          const SizedBox(height: 24),
+          Semantics(
+            header: true,
+            child: Text(
+              'Add automatically',
+              style: theme.textTheme.titleMedium,
+            ),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'New payments go straight into the account you choose and change its balance. Older ones, and ones that '
+            'match something you typed in, still wait. Anyone who texts you a convincing payment message could add an '
+            'entry, so check Activity now and then.',
+          ),
+          Card(
+            child: SwitchListTile(
+              title: const Text('M-Money payments'),
+              subtitle: Text(
+                s.autoAdd[DetectionSource.mMoney] == null
+                    ? 'You check each one first'
+                    : 'Added to ${accountName(s.autoAdd[DetectionSource.mMoney]!)}',
+              ),
+              value: s.autoAdd[DetectionSource.mMoney] != null,
+              onChanged: (_busy || readOnly)
+                  ? null
+                  : (on) => _setAutoAdd(DetectionSource.mMoney, on),
+            ),
+          ),
+          const Card(
+            child: SwitchListTile(
+              title: Text('BK payments'),
+              subtitle: Text(
+                'Not yet: BK messages cannot be read until an example has been added',
+              ),
+              value: false,
+              onChanged: null,
+            ),
+          ),
+        ],
         const SizedBox(height: 24),
         Semantics(
           header: true,
@@ -138,9 +225,9 @@ class _MessageCaptureScreenState extends ConsumerState<MessageCaptureScreen> {
         padding: const EdgeInsets.all(16).plusBottomInset(context),
         children: [
           const Text(
-            'Your phone can send money messages to FinPilot. Each one waits for you to check it, and nothing '
-            'changes a balance until you add it. Only the amount, direction, name, time and transaction number '
-            'are kept, never the message.',
+            'Your phone can send money messages to FinPilot. Each one waits for you to check it, unless you switch '
+            'on automatic adding below. Only the amount, direction, name, time and transaction number are kept, '
+            'never the message.',
           ),
           const SizedBox(height: 8),
           const Text(

@@ -66,4 +66,13 @@ class SupabaseDetectionsRepository implements DetectionsRepository {
   Future<void> revokeKey() => _guard(() async {
     await _client.rpc('revoke_message_key');
   });
+
+  @override
+  Future<void> setAutoAdd(DetectionSource source, String? accountId) =>
+      _guard(() async {
+        await _client.rpc(
+          'set_message_auto_add',
+          params: {'p_source': source.dbValue, 'p_account_id': accountId},
+        );
+      });
 }

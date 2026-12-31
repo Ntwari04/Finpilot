@@ -1,6 +1,9 @@
+import 'package:finpilot/features/accounts/domain/account.dart';
 import 'package:finpilot/features/auth/domain/auth_repository.dart';
 import 'package:finpilot/features/detections/domain/detected_transaction.dart';
 import 'package:finpilot/features/profile/domain/profile_repository.dart';
+import 'package:finpilot/shared/money/money.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_ledger.dart';
@@ -44,6 +47,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('fpm_test-key-1'), findsNothing);
     expect(find.text('Create a key'), findsOneWidget);
+  });
+
+  testWidgets('automatic adding asks for the account and can be undone', (
+    tester,
+  ) async {
+    final fixture = LedgerFixture();
+    await fixture.accounts.create(
+      name: 'MTN MoMo',
+      type: AccountType.mobileMoney,
+      openingBalance: const Money(1000),
+    );
+    await _open(tester, fixture);
+    await tester.tap(find.text('Create a key'));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('M-Money payments'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(find.text('M-Money payments'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('MTN MoMo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Added to MTN MoMo'), findsOneWidget);
+    expect(fixture.detections.key.autoAdd, contains(DetectionSource.mMoney));
+
+    await tester.tap(find.text('M-Money payments'));
+    await tester.pumpAndSettle();
+    expect(fixture.detections.key.autoAdd, isEmpty);
   });
 
   testWidgets('says so when capture is switched off', (tester) async {
