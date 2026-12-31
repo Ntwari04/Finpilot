@@ -124,7 +124,7 @@ class _MessageCaptureScreenState extends ConsumerState<MessageCaptureScreen> {
           '2. Add the action "Get Contents of URL" and paste the address below.\n'
           '3. Set Method to POST.\n'
           '4. Add a header named x-message-key with your key as its value.\n'
-          '5. Set Request Body to JSON and add a text field named text, holding the message (Shortcut Input).\n'
+          '5. Set Request Body to JSON and add a text field named text, holding the message (Shortcut Input, with Type set to Message).\n'
           '6. Add "Show Notification" with the result, so you can see what happened while testing.',
         ),
         const SizedBox(height: 12),

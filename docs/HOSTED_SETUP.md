@@ -35,7 +35,10 @@ select count(*) from supabase_migrations.schema_migrations;               -- 24
 select name, enabled from public.feature_flags;                           -- sms_detection | false
 select count(*) from pg_tables where schemaname = 'public' and not rowsecurity;  -- 0
 ```
-`sms_detection` must stay `false`.
+`sms_detection` must stay `false` on a new project until the operator decides to turn it on.
+
+**Changed 2026-12-31:** on this project it is now `true`, at the owner's request, for message capture
+(migration 025 applied, `receive-message` deployed). See docs/MESSAGE_CAPTURE.md.
 
 ## 4. Auth settings (you, dashboard: Authentication)
 These live in the dashboard, not in migrations. Record the value you set in the table at the end.

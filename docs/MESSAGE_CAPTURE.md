@@ -5,14 +5,15 @@ The function saves a **pending** item (migration 025). The message text is not s
 when the person confirms the item.
 
 ## Status
-- Tested locally end to end with made-up messages. **Not live**: the hosted project has no migration 025, no function,
-  and `sms_detection` is `false`.
+- Tested locally end to end with made-up messages.
+- **Live on the hosted project since 2026-12-31:** migration 025, `receive-message`, and `sms_detection` = `true`.
+  Checked from outside: a request without a valid key is refused. No real message has been sent through it yet.
 - Understood: completed M-Money payments to a merchant, and their fee. Failed payments are ignored.
 - Not yet (no examples): money received, money sent to a person, BK-Bank, RNIT, pairing moves between own accounts.
-- **Open on the iPhone:** the automation runs, but in the notification test `Shortcut Input` came through empty. The
-  message has to reach the request before this is useful.
+- On the iPhone, the automation passes the text once `Shortcut Input` has **Type: Message** (seen 2026-12-31). As
+  plain Text it arrives empty.
 
-## Going live (ask first: this changes the hosted project)
+## Going live on another project (ask first: this changes a hosted project)
 1. `npx supabase db push`
 2. `npx supabase functions deploy receive-message --no-verify-jwt`
 3. In the SQL editor: `update public.feature_flags set enabled = true where name = 'sms_detection';`
