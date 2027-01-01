@@ -5,6 +5,7 @@ import '../../accounts/domain/account.dart';
 enum DetectionSource {
   mMoney('m_money', 'M-Money', AccountType.mobileMoney),
   bk('bk', 'BK', AccountType.bank),
+  bkCard('bk_card', 'BK card', AccountType.creditCard),
   rnit('rnit', 'RNIT', AccountType.investment);
 
   const DetectionSource(this.dbValue, this.label, this.accountType);

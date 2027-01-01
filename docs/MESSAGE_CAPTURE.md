@@ -27,6 +27,17 @@ The `Balance:` figure in an M-Money payment is kept with the item. The account p
 and offers the usual balance check if not. It adjusts nothing by itself, and hides once later entries exist.
 Live on the hosted project since 2027-01-01.
 
+## What is read (migration 029)
+| Sender | Read | Not read |
+|---|---|---|
+| M-Money | payment, money received, money sent, loan repayment (Kinyarwanda), fees | failed payments, offers |
+| BK BANK | account debited; credited (assumed to be worded the same, not seen) | RNIT (no examples) |
+| BKCardalert | withdrawal; purchase (assumed, not seen) | "payment received" (record it as a transfer), status notices |
+
+Money arriving at BK always waits. An item also waits when a matching entry or transfer was already typed in.
+A card alert reports available credit, so its balance check needs the card limit to be set.
+The shortcut's filter should be `RWF`: `Balance:` misses the card alerts and the loan repayment.
+
 ## Going live on another project (ask first: this changes a hosted project)
 1. `npx supabase db push`
 2. `npx supabase functions deploy receive-message --no-verify-jwt`

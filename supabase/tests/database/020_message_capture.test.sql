@@ -139,5 +139,33 @@ select is((public.get_message_balance_check('a3000000-0000-0000-0000-00000000000
 select public.post_transaction(gen_random_uuid(), 'a3000000-0000-0000-0000-000000000001', 100, 'expense', 'Later', now() + interval '1 minute');
 select is(public.get_message_balance_check('a3000000-0000-0000-0000-000000000001'), null, 'a later entry makes the old figure stale');
 
+-- ======================================================================================================
+-- BK account and card
+-- ======================================================================================================
+reset role;
+set local role authenticated;
+insert into public.financial_accounts (id, user_id, name, account_type, opening_balance) values
+  ('a4000000-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 'BK', 'bank', 10000);
+insert into public.financial_accounts (id, user_id, name, account_type, opening_balance, credit_limit) values
+  ('a5000000-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 'BK card', 'credit_card', -10000, 100000);
+insert into k values ('fifth', public.create_message_key());
+select public.set_message_auto_add('bk', 'a4000000-0000-0000-0000-000000000001');
+select public.set_message_auto_add('bk_card', 'a5000000-0000-0000-0000-000000000001');
+select public.create_account_transfer(gen_random_uuid(), 'a4000000-0000-0000-0000-000000000001', 'a5000000-0000-0000-0000-000000000001', 3000, 'Card', now());
+reset role;
+set local role service_role;
+select is(public.submit_message_transaction(pg_temp.hash('fifth'), 'bk', 900, 'in', 'Deposit', now(), 'bk:ref:AAAAAAAA1'),
+          'saved', 'money arriving at the bank always waits');
+select is(public.submit_message_transaction(pg_temp.hash('fifth'), 'bk', 3000, 'out', 'Card payment', now(), 'bk:ref:AAAAAAAA2'),
+          'saved', 'something already recorded as a transfer waits');
+select is(public.submit_message_transaction(pg_temp.hash('fifth'), 'bk_card', 5000, 'out', 'Cash withdrawal', now(), 'bkc:tx:202701010900-5000'),
+          'added', 'a card withdrawal is added to the card');
+select public.set_message_balance(pg_temp.hash('fifth'), 'bkc:tx:202701010900-5000', 88000);
+reset role;
+set local role authenticated;
+select is(public.get_account_balance('a5000000-0000-0000-0000-000000000001'), -12000::bigint, 'the card owes the withdrawal on top');
+select is((public.get_message_balance_check('a5000000-0000-0000-0000-000000000001') ->> 'reported')::bigint, -12000::bigint,
+          'a card alert reports available credit, so what is owed is that less the limit');
+
 select * from finish();
 rollback;

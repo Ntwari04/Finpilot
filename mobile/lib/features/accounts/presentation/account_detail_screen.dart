@@ -111,7 +111,7 @@ class _Header extends ConsumerWidget {
               style: theme.textTheme.bodySmall,
             ),
             _LastCheck(accountId: account.id),
-            _MessageBalanceNote(accountId: account.id),
+            _MessageBalanceNote(accountId: account.id, card: account.isCard),
             const SizedBox(height: 16),
             Row(
               children: [
@@ -245,9 +245,10 @@ class _Menu extends ConsumerWidget {
 
 /// Says whether the balance in the latest money message agrees, and offers the usual balance check if not.
 class _MessageBalanceNote extends ConsumerWidget {
-  const _MessageBalanceNote({required this.accountId});
+  const _MessageBalanceNote({required this.accountId, required this.card});
 
   final String accountId;
+  final bool card;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -270,8 +271,11 @@ class _MessageBalanceNote extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Your message of $when says ${check.reported.format()}, but FinPilot has '
-            '${check.calculated.format()}. Something may be missing or entered twice.',
+            card
+                ? 'Your message of $when means you owe ${(-check.reported).format()}, but FinPilot has '
+                      '${(-check.calculated).format()}. Check the card limit, or something may be missing.'
+                : 'Your message of $when says ${check.reported.format()}, but FinPilot has '
+                      '${check.calculated.format()}. Something may be missing or entered twice.',
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.error,
             ),

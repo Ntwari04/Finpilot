@@ -81,7 +81,7 @@ class _MessageCaptureScreenState extends ConsumerState<MessageCaptureScreen> {
     final account = await showDialog<Account>(
       context: context,
       builder: (context) => SimpleDialog(
-        title: Text('Which account are ${source.label} payments from?'),
+        title: Text('Which account are ${source.label} messages about?'),
         children: [
           for (final a in [
             ...accounts.where((a) => a.type == source.accountType),
@@ -172,29 +172,27 @@ class _MessageCaptureScreenState extends ConsumerState<MessageCaptureScreen> {
             'match something you typed in, still wait. Anyone who texts you a convincing payment message could add an '
             'entry, so check Activity now and then.',
           ),
-          Card(
-            child: SwitchListTile(
-              title: const Text('M-Money payments'),
-              subtitle: Text(
-                s.autoAdd[DetectionSource.mMoney] == null
-                    ? 'You check each one first'
-                    : 'Added to ${accountName(s.autoAdd[DetectionSource.mMoney]!)}',
+          for (final (source, title) in const [
+            (DetectionSource.mMoney, 'M-Money messages'),
+            (DetectionSource.bk, 'BK account messages'),
+            (DetectionSource.bkCard, 'BK card alerts'),
+          ])
+            Card(
+              child: SwitchListTile(
+                title: Text(title),
+                subtitle: Text(
+                  s.autoAdd[source] == null
+                      ? 'You check each one first'
+                      : 'Added to ${accountName(s.autoAdd[source]!)}',
+                ),
+                value: s.autoAdd[source] != null,
+                onChanged: (_busy || readOnly)
+                    ? null
+                    : (on) => _setAutoAdd(source, on),
               ),
-              value: s.autoAdd[DetectionSource.mMoney] != null,
-              onChanged: (_busy || readOnly)
-                  ? null
-                  : (on) => _setAutoAdd(DetectionSource.mMoney, on),
             ),
-          ),
-          const Card(
-            child: SwitchListTile(
-              title: Text('BK payments'),
-              subtitle: Text(
-                'Not yet: BK messages cannot be read until an example has been added',
-              ),
-              value: false,
-              onChanged: null,
-            ),
+          const Text(
+            'Money arriving at BK always waits, because it is often your own. Record a card payment as a transfer.',
           ),
         ],
         const SizedBox(height: 24),
@@ -231,7 +229,8 @@ class _MessageCaptureScreenState extends ConsumerState<MessageCaptureScreen> {
           ),
           const SizedBox(height: 8),
           const Text(
-            'For now only completed M-Money payments are understood. Other messages are ignored.',
+            'Understood: M-Money payments, money sent and received, loan repayments, BK account debits and BK card '
+            'alerts. Other messages are ignored.',
           ),
           const SizedBox(height: 16),
           ...status.when(

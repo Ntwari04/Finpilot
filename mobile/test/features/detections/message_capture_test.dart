@@ -63,18 +63,18 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(
-      find.text('M-Money payments'),
+      find.text('M-Money messages'),
       200,
       scrollable: find.byType(Scrollable).last,
     );
-    await tester.tap(find.text('M-Money payments'));
+    await tester.tap(find.text('M-Money messages'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('MTN MoMo'));
     await tester.pumpAndSettle();
     expect(find.text('Added to MTN MoMo'), findsOneWidget);
     expect(fixture.detections.key.autoAdd, contains(DetectionSource.mMoney));
 
-    await tester.tap(find.text('M-Money payments'));
+    await tester.tap(find.text('M-Money messages'));
     await tester.pumpAndSettle();
     expect(fixture.detections.key.autoAdd, isEmpty);
   });
