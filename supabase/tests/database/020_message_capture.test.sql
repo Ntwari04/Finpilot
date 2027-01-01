@@ -117,5 +117,27 @@ set local role authenticated;
 select public.revoke_message_key();
 select is(public.get_message_key_status() -> 'auto_add', '{}'::jsonb, 'turning capture off also switches automatic adding off');
 
+-- ======================================================================================================
+-- The balance a message reports
+-- ======================================================================================================
+reset role;
+set local role authenticated;
+insert into public.financial_accounts (id, user_id, name, account_type, opening_balance) values
+  ('a3000000-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 'MoMo 2', 'mobile_money', 10000);
+insert into k values ('fourth', public.create_message_key());
+select public.set_message_auto_add('m_money', 'a3000000-0000-0000-0000-000000000001');
+select is(public.get_message_balance_check('a3000000-0000-0000-0000-000000000001'), null, 'nothing to compare yet');
+select throws_ok($$select public.set_message_balance('x', 'y', 1)$$, '42501', null, 'only the receiver records a reported balance');
+reset role;
+set local role service_role;
+select pg_temp.send('fourth', 'mm:ft:1200012');
+select public.set_message_balance(pg_temp.hash('fourth'), 'mm:ft:1200012', 7000);
+reset role;
+set local role authenticated;
+select is((public.get_message_balance_check('a3000000-0000-0000-0000-000000000001') ->> 'reported')::bigint, 7000::bigint, 'the reported balance is returned');
+select is((public.get_message_balance_check('a3000000-0000-0000-0000-000000000001') ->> 'calculated')::bigint, 8500::bigint, 'beside the calculated one');
+select public.post_transaction(gen_random_uuid(), 'a3000000-0000-0000-0000-000000000001', 100, 'expense', 'Later', now() + interval '1 minute');
+select is(public.get_message_balance_check('a3000000-0000-0000-0000-000000000001'), null, 'a later entry makes the old figure stale');
+
 select * from finish();
 rollback;

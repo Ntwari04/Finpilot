@@ -39,7 +39,7 @@ select is(
   array[
     'add_goal_contribution','cancel_account_deletion','confirm_detected_transaction','create_account_transfer','create_debt','create_message_key','create_recurring_item',
     'create_savings_goal','decide_ai_suggestion','dismiss_detected_transaction','generate_my_notifications','get_account_balance','get_ai_suggestions',
-    'get_budget_status','get_debt_payments','get_debts','get_detected_transactions','get_goal_contributions','get_linkable_transfers','get_message_key_status',
+    'get_budget_status','get_debt_payments','get_debts','get_detected_transactions','get_goal_contributions','get_linkable_transfers','get_message_balance_check','get_message_key_status',
     'get_month_report','get_month_schedule','get_monthly_trend','get_notification_preferences','get_notifications',
     'get_recurring_overview','get_report_transactions','get_savings_goals','get_weekly_review','import_csv_batch',
     'mark_all_notifications_read','mark_notification_read','post_transaction','preview_reconciliation','reconcile_account',

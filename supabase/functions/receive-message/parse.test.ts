@@ -16,6 +16,7 @@ test('a completed payment becomes one item going out, in Rwanda time', () => {
       counterparty: 'EXAMPLE SHOP LIMITED',
       detectedAt: '2026-03-05T14:07:09+02:00',
       fingerprint: 'mm:ft:11112222333',
+      balance: 9000,
     }],
   });
 });
@@ -24,6 +25,18 @@ test('a fee is its own item', () => {
   const r = parseMessage(paid('100'));
   assert.ok('items' in r);
   assert.deepEqual(r.items.map((i) => [i.amount, i.fingerprint]), [[1500, 'mm:ft:11112222333'], [100, 'mm:fee:11112222333']]);
+});
+
+test('the balance belongs to the fee when there is one', () => {
+  const r = parseMessage(paid('100'));
+  assert.ok('items' in r);
+  assert.deepEqual(r.items.map((i) => i.balance), [undefined, 9000]);
+});
+
+test('a message without a balance still reads', () => {
+  const r = parseMessage(paid().replace('Balance:9,000 RWF. ', ''));
+  assert.ok('items' in r);
+  assert.equal(r.items[0].balance, undefined);
 });
 
 test('line breaks from the phone do not matter', () => {

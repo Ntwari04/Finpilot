@@ -11,6 +11,8 @@ export interface Item {
   detectedAt: string;
   /** Stable for one real transaction, so the same message twice is one item. */
   fingerprint: string;
+  /** What the sender says was left afterwards. On the last item only, once the fee has gone too. */
+  balance?: number;
 }
 
 export type Parsed = { items: Item[] } | { ignored: 'failed' | 'unrecognised' };
@@ -49,5 +51,7 @@ export function parseMessage(text: string): Parsed {
   if (fee && toNumber(fee[1]) > 0) {
     items.push({ ...base, amount: toNumber(fee[1]), counterparty: 'M-Money fee', fingerprint: `mm:fee:${ft[1]}` });
   }
+  const left = new RegExp(`Balance: ?${AMOUNT} RWF`, 'i').exec(flat);
+  if (left && Number.isSafeInteger(toNumber(left[1]))) items[items.length - 1].balance = toNumber(left[1]);
   return { items };
 }

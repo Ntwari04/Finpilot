@@ -22,6 +22,10 @@ on the phone if Shortcuts allows it. BK has the database support but no message 
 
 Live on the hosted project since 2026-12-31 (026 applied, `receive-message` redeployed).
 
+## Balance check (migration 028)
+The `Balance:` figure in an M-Money payment is kept with the item. The account page says whether it matches FinPilot,
+and offers the usual balance check if not. It adjusts nothing by itself, and hides once later entries exist.
+
 ## Going live on another project (ask first: this changes a hosted project)
 1. `npx supabase db push`
 2. `npx supabase functions deploy receive-message --no-verify-jwt`

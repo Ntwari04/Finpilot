@@ -52,6 +52,10 @@ Deno.serve(async (req) => {
     }
     if (data === 'saved') saved++;
     if (data === 'added') added++;
+    if (item.balance !== undefined) {
+      // Only used to tell the person about a difference, so a failure here does not lose the item.
+      await db.rpc('set_message_balance', { p_key_hash: keyHash, p_fingerprint: item.fingerprint, p_balance: item.balance });
+    }
   }
   if (saved > 0) return reply(200, added > 0 ? 'partly added, rest waiting for review' : 'saved for review');
   return reply(200, added > 0 ? 'added' : 'already received');

@@ -2475,6 +2475,11 @@ class FakeDetectionsRepository implements DetectionsRepository {
   final List<String> dismissed = [];
   MessageKeyStatus key = const MessageKeyStatus(enabled: true);
   int keysCreated = 0;
+  final Map<String, MessageBalance> balances = {};
+
+  @override
+  Future<MessageBalance?> balanceCheck(String accountId) async =>
+      balances[accountId];
 
   @override
   Future<MessageKeyStatus> keyStatus() async {

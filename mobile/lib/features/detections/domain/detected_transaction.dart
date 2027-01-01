@@ -17,6 +17,27 @@ enum DetectionSource {
       DetectionSource.values.where((s) => s.dbValue == value).firstOrNull;
 }
 
+/// The balance a money message reported, beside what FinPilot calculates for the same account.
+class MessageBalance {
+  const MessageBalance({
+    required this.reported,
+    required this.calculated,
+    required this.at,
+  });
+
+  final Money reported;
+  final Money calculated;
+  final DateTime at;
+
+  bool get matches => reported == calculated;
+
+  factory MessageBalance.fromJson(Map<String, dynamic> json) => MessageBalance(
+    reported: Money((json['reported'] as num).toInt()),
+    calculated: Money((json['calculated'] as num).toInt()),
+    at: DateTime.parse(json['at'] as String).toLocal(),
+  );
+}
+
 /// Whether messages can be forwarded at all, and whether this person has a private key for it.
 class MessageKeyStatus {
   const MessageKeyStatus({
@@ -123,6 +144,9 @@ abstract class DetectionsRepository {
   Future<void> dismiss(String id);
 
   Future<MessageKeyStatus> keyStatus();
+
+  /// Null when no message gives a balance that can fairly be compared.
+  Future<MessageBalance?> balanceCheck(String accountId);
 
   /// Makes a new private key, replacing any earlier one. It can only be shown this once.
   Future<String> createKey();

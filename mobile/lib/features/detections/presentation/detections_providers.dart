@@ -14,6 +14,12 @@ final messageKeyProvider = FutureProvider.autoDispose<MessageKeyStatus>(
   (ref) => ref.watch(detectionsRepositoryProvider).keyStatus(),
 );
 
+final messageBalanceProvider = FutureProvider.autoDispose
+    .family<MessageBalance?, String>(
+      (ref, accountId) =>
+          ref.watch(detectionsRepositoryProvider).balanceCheck(accountId),
+    );
+
 /// Where a shortcut sends messages. Supplied in `main()` from the build configuration.
 final messageEndpointProvider = Provider<String>((ref) => '');
 

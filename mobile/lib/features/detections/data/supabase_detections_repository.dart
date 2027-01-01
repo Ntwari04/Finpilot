@@ -59,6 +59,17 @@ class SupabaseDetectionsRepository implements DetectionsRepository {
   });
 
   @override
+  Future<MessageBalance?> balanceCheck(String accountId) => _guard(() async {
+    final result = await _client.rpc(
+      'get_message_balance_check',
+      params: {'p_account_id': accountId},
+    );
+    return result == null
+        ? null
+        : MessageBalance.fromJson(Map<String, dynamic>.from(result as Map));
+  });
+
+  @override
   Future<String> createKey() =>
       _guard(() async => await _client.rpc('create_message_key') as String);
 

@@ -79,6 +79,34 @@ void main() {
     expect(fixture.detections.key.autoAdd, isEmpty);
   });
 
+  testWidgets('an account says when a message reports a different balance', (
+    tester,
+  ) async {
+    final fixture = LedgerFixture();
+    final id = await fixture.accounts.create(
+      name: 'MTN MoMo',
+      type: AccountType.mobileMoney,
+      openingBalance: const Money(8500),
+    );
+    fixture.detections.balances[id] = MessageBalance(
+      reported: const Money(7000),
+      calculated: const Money(8500),
+      at: DateTime(2027, 1, 1, 9),
+    );
+    await _open(tester, fixture);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Accounts').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('MTN MoMo'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('says RWF 7,000'), findsOneWidget);
+    expect(find.text('Check balance'), findsOneWidget);
+  });
+
   testWidgets('says so when capture is switched off', (tester) async {
     final fixture = LedgerFixture()
       ..detections.key = const MessageKeyStatus(enabled: false);

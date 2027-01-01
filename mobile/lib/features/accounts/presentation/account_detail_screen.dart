@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../../../app/router_redirect.dart';
 import '../../../core/errors/data_failure.dart';
+import '../../detections/presentation/detections_providers.dart';
 import '../../profile/presentation/profile_providers.dart';
 import '../../reconciliation/presentation/reconciliation_providers.dart';
 import '../../transactions/presentation/activity_list.dart';
@@ -110,6 +111,7 @@ class _Header extends ConsumerWidget {
               style: theme.textTheme.bodySmall,
             ),
             _LastCheck(accountId: account.id),
+            _MessageBalanceNote(accountId: account.id),
             const SizedBox(height: 16),
             Row(
               children: [
@@ -237,6 +239,51 @@ class _Menu extends ConsumerWidget {
           child: const Text('Archive account'),
         ),
       ],
+    );
+  }
+}
+
+/// Says whether the balance in the latest money message agrees, and offers the usual balance check if not.
+class _MessageBalanceNote extends ConsumerWidget {
+  const _MessageBalanceNote({required this.accountId});
+
+  final String accountId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final check = ref.watch(messageBalanceProvider(accountId)).asData?.value;
+    if (check == null) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    final when = DateFormat.MMMd().add_jm().format(check.at);
+    if (check.matches) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text(
+          'Matches the balance in your message of $when.',
+          style: theme.textTheme.bodySmall,
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Your message of $when says ${check.reported.format()}, but FinPilot has '
+            '${check.calculated.format()}. Something may be missing or entered twice.',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.error,
+            ),
+          ),
+          TextButton(
+            onPressed: ref.watch(readOnlyProvider)
+                ? null
+                : () => context.push(Routes.reconcile(accountId)),
+            child: const Text('Check balance'),
+          ),
+        ],
+      ),
     );
   }
 }
