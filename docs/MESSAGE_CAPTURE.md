@@ -25,6 +25,7 @@ Live on the hosted project since 2026-12-31 (026 applied, `receive-message` rede
 ## Balance check (migration 028)
 The `Balance:` figure in an M-Money payment is kept with the item. The account page says whether it matches FinPilot,
 and offers the usual balance check if not. It adjusts nothing by itself, and hides once later entries exist.
+Live on the hosted project since 2027-01-01.
 
 ## Going live on another project (ask first: this changes a hosted project)
 1. `npx supabase db push`
